@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { OCCASION_KINDS, WISH_KINDS } from '../../lib/gifts';
 import { STORE_COLORS } from '../../lib/stores';
 import { TASK_REPEATS } from '../../lib/tasks';
 import { IMAGE_MIMES } from '../../lib/uploads';
@@ -11,6 +12,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -189,4 +191,89 @@ export const tasks = pgTable(
     index('tasks_tenant_id_done_on_idx').on(t.tenantId, t.doneOn),
     check('tasks_repeat_check', sql`${t.repeat} in (${sql.raw(TASK_REPEATS.map((r) => `'${r}'`).join(', '))})`),
   ]
+);
+
+const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(', '));
+
+/** An entry of someone's wish list: something they want, or something better avoided. */
+export const wishes = pgTable(
+  'wishes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: [...WISH_KINDS] }).notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    /** Approximate, in euros. */
+    price: doublePrecision('price'),
+    url: text('url'),
+    photoId: uuid('photo_id').references(() => uploads.id, { onDelete: 'set null' }),
+    createdAt: timestamptz('created_at'),
+  },
+  (t) => [
+    index('wishes_tenant_id_owner_id_idx').on(t.tenantId, t.ownerId),
+    uniqueIndex('wishes_photo_id_idx').on(t.photoId),
+    check('wishes_kind_check', sql`${t.kind} in (${inList(WISH_KINDS)})`),
+    check('wishes_url_check', sql`${t.url} ~* '^https?://'`),
+  ]
+);
+
+export const giftOccasions = pgTable(
+  'gift_occasions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: [...OCCASION_KINDS] }).notNull(),
+    date: date('date', { mode: 'string' }),
+    /** Only for a birthday: who receives. */
+    honoreeId: uuid('honoree_id').references(() => users.id, { onDelete: 'cascade' }),
+    createdBy: userRef('created_by'),
+    createdAt: timestamptz('created_at'),
+  },
+  (t) => [
+    index('gift_occasions_tenant_id_idx').on(t.tenantId),
+    check('gift_occasions_kind_check', sql`${t.kind} in (${inList(OCCASION_KINDS)})`),
+    check('gift_occasions_honoree_check', sql`(${t.kind} = 'birthday') = (${t.honoreeId} is not null)`),
+  ]
+);
+
+/** Secret santa only. The draw is done when every participant has a recipient (see repos/gifts.ts). */
+export const giftParticipants = pgTable(
+  'gift_participants',
+  {
+    occasionId: uuid('occasion_id')
+      .notNull()
+      .references(() => giftOccasions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    recipientId: userRef('recipient_id'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.occasionId, t.userId] }),
+    uniqueIndex('gift_participants_recipient_idx').on(t.occasionId, t.recipientId),
+    check('gift_participants_recipient_check', sql`${t.recipientId} <> ${t.userId}`),
+  ]
+);
+
+/** "I'm giving this one". The primary key makes a wish takeable once. Never shown to its owner. */
+export const giftPicks = pgTable(
+  'gift_picks',
+  {
+    wishId: uuid('wish_id')
+      .primaryKey()
+      .references(() => wishes.id, { onDelete: 'cascade' }),
+    occasionId: uuid('occasion_id')
+      .notNull()
+      .references(() => giftOccasions.id, { onDelete: 'cascade' }),
+    pickerId: uuid('picker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamptz('created_at'),
+  },
+  (t) => [index('gift_picks_occasion_id_idx').on(t.occasionId), index('gift_picks_picker_id_idx').on(t.pickerId)]
 );

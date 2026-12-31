@@ -191,7 +191,7 @@ export default function HousePage() {
           onConfirm={() => handleRemove(open.member)}
           onCancel={close}
         >
-          Ya no podrá entrar. Todo lo de la casa se queda; las comidas y tareas de las que se encargaba quedarán sin responsable.
+          Ya no podrá entrar. Todo lo de la casa se queda; las comidas y tareas de las que se encargaba quedarán sin responsable. Su lista de deseos se borrará y habrá que repetir los sorteos de amigo invisible en los que participaba.
         </ConfirmDialog>
       )}
     </div>

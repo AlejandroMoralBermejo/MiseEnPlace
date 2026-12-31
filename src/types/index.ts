@@ -95,3 +95,66 @@ export interface Task {
   created_by: string | null;
   created_at: string;
 }
+
+/** A wish as anyone may see it: nothing about who is giving it. */
+export interface Wish {
+  id: string;
+  kind: 'wanted' | 'avoid';
+  name: string;
+  description: string;
+  /** Approximate, in euros. */
+  price: number | null;
+  url: string | null;
+  photo_id: string | null;
+  created_at: string;
+}
+
+/** A wish inside an occasion, seen by someone who is not its owner. */
+export interface PickableWish extends Wish {
+  taken: boolean;
+  /** True when the one asking is who is giving it. */
+  mine: boolean;
+}
+
+export interface GiftOccasion {
+  id: string;
+  name: string;
+  kind: 'general' | 'birthday' | 'secret_santa';
+  date: string | null;
+  honoree_id: string | null;
+  can_manage: boolean;
+  /** It is the caller's own birthday: nothing inside is sent. */
+  surprise: boolean;
+  /** Secret santa only. */
+  drawn: boolean;
+  participant_ids: string[];
+  /** Secret santa: who the caller gives to. */
+  recipient_id: string | null;
+  /** How many gifts the caller picked in this occasion. */
+  my_picks: number;
+}
+
+export interface GiftOccasionDetail extends GiftOccasion {
+  /** Who the caller can give to here. Never includes the caller. */
+  people: { id: string; wishes: number; taken: number; my_picks: string[] }[];
+}
+
+export interface GiftOverview {
+  mine: { wanted: number; avoid: number };
+  /** The other members of the house. */
+  members: { id: string; wishes: number }[];
+  occasions: GiftOccasion[];
+}
+
+export interface MemberWishes {
+  member_id: string;
+  wanted: Wish[];
+  avoid: Wish[];
+}
+
+export interface OccasionWishes {
+  occasion: GiftOccasion;
+  member_id: string;
+  wanted: PickableWish[];
+  avoid: Wish[];
+}

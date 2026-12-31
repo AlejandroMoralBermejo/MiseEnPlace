@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
+import { NextOccasionCard } from '@/components/gifts/NextOccasionCard';
 import { BoxIcon, CalendarIcon, CartIcon, TasksIcon, UserIcon } from '@/components/Icons';
 import { MealChip } from '@/components/MealChip';
 import { TopBar, useShell } from '@/components/Shell';
@@ -167,6 +168,8 @@ export default function HomePage() {
             )}
           </>
         )}
+
+        <NextOccasionCard />
 
         <h2 className="font-display text-[19px] font-bold">Atajos</h2>
         <div className="grid grid-cols-2 gap-2.5">

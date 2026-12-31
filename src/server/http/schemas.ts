@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_PRICE, OCCASION_KINDS, WISH_KINDS, webUrl } from '../../lib/gifts';
 import { STORE_COLOR_VALUES } from '../../lib/stores';
 import { TASK_REPEATS } from '../../lib/tasks';
 
@@ -40,6 +41,9 @@ export const registerSchema = z.object({
 export const accountSchema = z.object({ full_name: name });
 
 export const houseSchema = z.object({ name });
+
+// What the URL may point to is checked where it is fetched (server/net/safe-fetch).
+export const linkPreviewSchema = z.object({ url: z.string().trim().min(1).max(2048) });
 
 export const houseMemberSchema = z.object({
   full_name: name,
@@ -142,3 +146,46 @@ export const taskPatchSchema = z
 export const taskListSchema = z.object({ today: clientToday });
 
 export const taskCompleteSchema = z.object({ today: clientToday });
+
+// Only http(s): a "javascript:" link would run in the app of whoever tapped it.
+const link = z
+  .string()
+  .trim()
+  .pipe(clean(2000))
+  .refine((value) => webUrl(value) !== null, 'El enlace debe empezar por http:// o https://')
+  .transform((value) => webUrl(value)!);
+
+const wishFields = {
+  name,
+  description: longText,
+  price: z.number().min(0).max(MAX_PRICE).nullable(),
+  url: link.nullable(),
+  // Omitted keeps the stored photo; null removes it.
+  photo_id: z.guid().nullable().optional(),
+};
+
+export const wishCreateSchema = z.object({ kind: z.enum(WISH_KINDS), ...wishFields });
+
+export const wishPatchSchema = z
+  .object(wishFields)
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, 'No hay nada que cambiar');
+
+const participantIds = z.array(z.guid()).max(100);
+
+export const occasionCreateSchema = z.object({
+  name,
+  kind: z.enum(OCCASION_KINDS),
+  date: isoDate.nullable(),
+  honoree_id: z.guid().nullable().optional(),
+  participant_ids: participantIds.optional(),
+});
+
+export const occasionPatchSchema = z
+  .object({ name, date: isoDate.nullable(), participant_ids: participantIds })
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, 'No hay nada que cambiar');
+
+export const giftDrawSchema = z.object({ redo: z.boolean().optional() });
+
+export const giftPickSchema = z.object({ wish_id: z.guid() });

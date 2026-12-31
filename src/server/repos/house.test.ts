@@ -159,9 +159,20 @@ describe('removing a person', () => {
       from pg_constraint where contype = 'f' and confrelid = 'users'::regclass
     `);
 
+    const personal: Record<string, string[]> = {
+      sessions: ['c'],
+      wishes: ['c'],
+      gift_picks: ['c'],
+      // Participating cascades; being someone's recipient sets null.
+      gift_participants: ['c', 'n'],
+      // A birthday goes with its honoree; its creator is only forgotten.
+      gift_occasions: ['c', 'n'],
+    };
+
     for (const { table, on_delete } of rows as { table: string; on_delete: string }[]) {
-      // 'c' cascades, 'n' sets null. Only sessions may go with their user.
-      expect([table, on_delete]).toEqual([table, table === 'sessions' ? 'c' : 'n']);
+      // 'c' cascades, 'n' sets null. Only what is personal may go with its user.
+      const allowed = personal[table] ?? ['n'];
+      expect([table, allowed.includes(on_delete)]).toEqual([table, true]);
     }
   });
 

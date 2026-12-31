@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BoxIcon, CalendarIcon, CartIcon, CloseIcon, HomeIcon, Logo, SignOutIcon, TasksIcon, UserIcon, UsersIcon } from '@/components/Icons';
+import { BoxIcon, CalendarIcon, CartIcon, CloseIcon, GiftIcon, HomeIcon, Logo, SignOutIcon, TasksIcon, UserIcon, UsersIcon } from '@/components/Icons';
 import { Avatar } from '@/components/Avatar';
 import { MENU_ID, useShell } from '@/components/Shell';
 import { iconButtonClass } from '@/components/ui';
@@ -15,6 +15,7 @@ const mainLinks = [
   { href: '/shopping', label: 'Compras', Icon: CartIcon },
   { href: '/inventory', label: 'Inventario', Icon: BoxIcon },
   { href: '/tasks', label: 'Tareas', Icon: TasksIcon },
+  { href: '/gifts', label: 'Regalos', Icon: GiftIcon },
 ];
 const accountLinks = [
   { href: '/account', label: 'Mi cuenta', Icon: UserIcon },

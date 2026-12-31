@@ -6,6 +6,8 @@ import type { SessionUser } from '../auth/types';
 import type { Db } from '../db/client';
 import { sessions, tenants, users } from '../db/schema';
 import { AppError, notFound } from '../errors';
+import { removeFiles } from '../storage/uploads';
+import { releaseMember } from './gifts';
 
 // Every function is scoped to the tenant of `actor`, which always comes from the session.
 
@@ -101,13 +103,17 @@ export async function setMemberPassword(db: Db, actor: SessionUser, memberId: st
 
 /**
  * Household data stays: the foreign keys drop their sessions and set to null every other
- * reference, such as the meals and tasks they were responsible for.
+ * reference, such as the meals and tasks they were responsible for. Their wish list is theirs
+ * alone and goes with them, and secret santa draws they were in have to be made again.
  */
 export async function removeMember(db: Db, actor: SessionUser, memberId: string): Promise<void> {
   assertCanActOn(actor, memberId, 'No puedes quitarte a ti mismo de la casa');
-  await db.transaction(async (tx) => {
+  const removed = await db.transaction(async (tx) => {
     await lockOwner(tx, actor);
+    const photos = await releaseMember(tx, actor.tenant_id, memberId);
     const deleted = await tx.delete(users).where(inHouse(actor, memberId)).returning({ id: users.id });
     if (!deleted.length) throw notFound();
+    return photos;
   });
+  await removeFiles(removed);
 }

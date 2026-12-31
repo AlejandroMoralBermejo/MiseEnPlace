@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { shoppingList, uploads } from '../db/schema';
+import { shoppingList, uploads, wishes } from '../db/schema';
 import { AppError } from '../errors';
 import { detectImageMime } from '../storage/image-type';
 import { removeFiles, writeUpload } from '../storage/uploads';
@@ -34,13 +34,14 @@ export async function getUpload(db: Db, tenantId: string, id: string) {
   return row ?? null;
 }
 
-async function isInUse(db: Db, id: string, exceptItemId?: number): Promise<boolean> {
-  const rows = await db.select({ id: shoppingList.id }).from(shoppingList).where(eq(shoppingList.photoId, id));
-  return rows.some((row) => row.id !== exceptItemId);
+async function isInUse(db: Db, id: string, exceptRowId?: number | string): Promise<boolean> {
+  const items = await db.select({ id: shoppingList.id }).from(shoppingList).where(eq(shoppingList.photoId, id));
+  const wished = await db.select({ id: wishes.id }).from(wishes).where(eq(wishes.photoId, id));
+  return [...items, ...wished].some((row) => row.id !== exceptRowId);
 }
 
 /**
- * Throws unless every id is an upload of the tenant that nothing else uses (`itemId` is the
+ * Throws unless every id is an upload of the tenant that nothing else uses (`rowId` is the
  * row being updated). Call inside the transaction that attaches them: the row lock keeps two
  * requests from taking the same upload. Null and undefined mean "no photo".
  */
@@ -48,14 +49,14 @@ export async function assertAttachable(
   tx: Db,
   tenantId: string,
   ids: (string | null | undefined)[],
-  itemId?: number
+  rowId?: number | string
 ): Promise<void> {
   const wanted = ids.filter((id): id is string => !!id);
   if (wanted.length === 0) return;
   if (new Set(wanted).size !== wanted.length) throw invalidPhoto();
   for (const id of wanted) {
     const [row] = await tx.select({ id: uploads.id }).from(uploads).where(byId(tenantId, id)).for('update');
-    if (!row || (await isInUse(tx, id, itemId))) throw invalidPhoto();
+    if (!row || (await isInUse(tx, id, rowId))) throw invalidPhoto();
   }
 }
 

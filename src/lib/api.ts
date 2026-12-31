@@ -2,6 +2,7 @@ import type { SessionUser } from '@/server/auth/types';
 import type { House, HouseMember } from '@/lib/house';
 import { type InventoryItem, type Meal, type MealType, type Member, type ShoppingItem, type Store } from '@/types';
 import type { Task } from '@/types';
+import type { GiftOccasion, GiftOccasionDetail, GiftOverview, MemberWishes, OccasionWishes, Wish } from '@/types';
 
 const NETWORK_ERROR = 'No se pudo conectar con el servidor. Revisa tu conexión.';
 const RESPONSE_ERROR = 'El servidor no respondió correctamente. Inténtalo de nuevo.';
@@ -80,6 +81,18 @@ async function request<T>(
   return data as T;
 }
 
+const gift = (path: string) => `/api/gifts${path}`;
+const giftId = encodeURIComponent;
+
+export type WishInput = Pick<Wish, 'kind' | 'name' | 'description' | 'price' | 'url' | 'photo_id'>;
+export interface OccasionInput {
+  name: string;
+  kind: GiftOccasion['kind'];
+  date: string | null;
+  honoree_id?: string | null;
+  participant_ids?: string[];
+}
+
 export const api = {
   auth: {
     login: (email: string, password: string) =>
@@ -150,5 +163,27 @@ export const api = {
     create: (store: StoreInput) => request<Store>('POST', '/api/stores', { body: store }),
     update: (id: number, patch: Partial<StoreInput>) => request<Store>('PATCH', `/api/stores/${id}`, { body: patch }),
     remove: (id: number) => request<void>('DELETE', `/api/stores/${id}`),
+  },
+  gifts: {
+    overview: () => request<GiftOverview>('GET', gift('')),
+    myWishes: () => request<Wish[]>('GET', gift('/wishes')),
+    createWish: (wish: WishInput) => request<Wish>('POST', gift('/wishes'), { body: wish }),
+    updateWish: (id: string, patch: Partial<Omit<WishInput, 'kind'>>) =>
+      request<Wish>('PATCH', gift(`/wishes/${giftId(id)}`), { body: patch }),
+    removeWish: (id: string) => request<void>('DELETE', gift(`/wishes/${giftId(id)}`)),
+    memberWishes: (memberId: string) => request<MemberWishes>('GET', gift(`/members/${giftId(memberId)}`)),
+    occasion: (id: string) => request<GiftOccasionDetail>('GET', gift(`/occasions/${giftId(id)}`)),
+    createOccasion: (occasion: OccasionInput) => request<GiftOccasion>('POST', gift('/occasions'), { body: occasion }),
+    updateOccasion: (id: string, patch: Partial<Pick<OccasionInput, 'name' | 'date' | 'participant_ids'>>) =>
+      request<GiftOccasion>('PATCH', gift(`/occasions/${giftId(id)}`), { body: patch }),
+    removeOccasion: (id: string) => request<void>('DELETE', gift(`/occasions/${giftId(id)}`)),
+    occasionWishes: (id: string, memberId: string) =>
+      request<OccasionWishes>('GET', gift(`/occasions/${giftId(id)}/members/${giftId(memberId)}`)),
+    draw: (id: string, redo = false) =>
+      request<GiftOccasion>('POST', gift(`/occasions/${giftId(id)}/draw`), { body: { redo } }),
+    resetDraw: (id: string) => request<GiftOccasion>('DELETE', gift(`/occasions/${giftId(id)}/draw`)),
+    pick: (occasionId: string, wishId: string) =>
+      request<void>('POST', gift(`/occasions/${giftId(occasionId)}/picks`), { body: { wish_id: wishId } }),
+    unpick: (wishId: string) => request<void>('DELETE', gift(`/wishes/${giftId(wishId)}/pick`)),
   },
 };

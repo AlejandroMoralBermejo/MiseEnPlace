@@ -20,7 +20,8 @@ if (!process.env.DATABASE_URL) {
 const UNUSED = `
   from uploads u
   where u.created_at < now() - interval '24 hours'
-    and not exists (select 1 from shopping_list s where s.photo_id = u.id)`;
+    and not exists (select 1 from shopping_list s where s.photo_id = u.id)
+    and not exists (select 1 from wishes w where w.photo_id = u.id)`;
 
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
