@@ -78,6 +78,8 @@ export const api = {
   },
   account: {
     update: (full_name: string) => request<{ user: SessionUser }>('PATCH', '/api/account', { body: { full_name } }),
+    changePassword: (current_password: string, new_password: string) =>
+      request<void>('POST', '/api/account/password', { body: { current_password, new_password } }),
   },
   members: {
     list: () => request<Member[]>('GET', '/api/members'),

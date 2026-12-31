@@ -1,25 +1,35 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { AddButton } from '@/components/AddButton';
+import { ConfirmDialog, FormDialog, LoadingScreen } from '@/components/Dialog';
+import { ErrorBanner } from '@/components/ErrorBanner';
+import { BoxIcon, CartIcon, TrashIcon } from '@/components/Icons';
+import { PageFooter, TopBar } from '@/components/Shell';
 import {
-  ConfirmDialog,
-  FormDialog,
-  LoadingScreen,
+  cardClass,
   fieldClass,
+  iconButtonClass,
   labelClass,
   primaryButtonClass,
-  iconButtonClass,
   secondaryButtonClass,
-} from '@/components/Dialog';
-import { ErrorBanner } from '@/components/ErrorBanner';
-import { TrashIcon } from '@/components/Icons';
+} from '@/components/ui';
 import { formatDateKey } from '@/lib/dates';
-import { formatQuantity } from '@/lib/format';
+import { cleanName, formatQuantity } from '@/lib/format';
 import { api, errorMessage } from '@/lib/api';
+import { DEFAULT_STORE, groupByStore, newShoppingRow } from '@/lib/shopping';
+import { UNITS } from '@/lib/units';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
+import { useNewShortcut } from '@/lib/useNewShortcut';
 import { type ShoppingItem } from '@/types';
 
-const UNITS = ['unidades', 'kg', 'g', 'litros', 'ml', 'paquetes', 'latas'];
+const emptyForm = (ingredient_name = '') => ({
+  ingredient_name,
+  quantity: 1,
+  unit: 'unidades',
+  store: DEFAULT_STORE,
+  notes: '',
+});
 
 export default function ShoppingPage() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
@@ -34,13 +44,9 @@ export default function ShoppingPage() {
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
-    ingredient_name: '',
-    quantity: 1,
-    unit: 'unidades',
-    store: 'Supermercado',
-    notes: '',
-  });
+  const [formData, setFormData] = useState(emptyForm());
+  const [quickName, setQuickName] = useState('');
+  const [quickSaving, setQuickSaving] = useState(false);
 
   // The spinner only covers the first load: background refreshes must not blank the page.
   const loadItems = useCallback(async () => {
@@ -84,8 +90,24 @@ export default function ShoppingPage() {
 
     setShowForm(false);
     setEditingItem(null);
-    setFormData({ ingredient_name: '', quantity: 1, unit: 'unidades', store: 'Supermercado', notes: '' });
+    setFormData(emptyForm());
     loadItems();
+  };
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = cleanName(quickName);
+    if (!name || quickSaving) return;
+    setQuickSaving(true);
+    try {
+      await api.shopping.add([newShoppingRow(name, formatDateKey(new Date()))]);
+      setQuickName('');
+      await loadItems();
+    } catch (saveError) {
+      // The text stays in the field so it can be sent again.
+      setError(`No se pudo guardar el item: ${errorMessage(saveError)}`);
+    }
+    setQuickSaving(false);
   };
 
   const handleEdit = (item: ShoppingItem) => {
@@ -94,7 +116,7 @@ export default function ShoppingPage() {
       ingredient_name: item.ingredient_name,
       quantity: item.quantity,
       unit: item.unit,
-      store: item.store || 'Supermercado',
+      store: item.store || DEFAULT_STORE,
       notes: item.notes || '',
     });
     setShowForm(true);
@@ -147,9 +169,13 @@ export default function ShoppingPage() {
 
   const openAddForm = () => {
     setEditingItem(null);
-    setFormData({ ingredient_name: '', quantity: 1, unit: 'unidades', store: 'Supermercado', notes: '' });
+    // What was already typed in the quick field moves into the full form.
+    setFormData(emptyForm(cleanName(quickName)));
+    setQuickName('');
     setShowForm(true);
   };
+
+  useNewShortcut(openAddForm);
 
   const closeForm = () => {
     setShowForm(false);
@@ -160,116 +186,130 @@ export default function ShoppingPage() {
   const purchasedItems = items.filter((item) => item.purchased);
 
   if (loading) {
-    return <LoadingScreen label="Cargando lista..." />;
+    return <LoadingScreen title="Compras" label="Cargando lista..." />;
   }
 
   const renderRow = (item: ShoppingItem) => {
     const amount = formatQuantity(item.quantity, item.unit);
-    const trashButton = (
-      <button
-        onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
-        aria-label={`Eliminar ${item.ingredient_name}`}
-        className={`text-danger ${iconButtonClass}`}
-      >
-        <TrashIcon />
-      </button>
-    );
-    const checkbox = (
-      <label className="flex h-11 w-11 flex-none cursor-pointer items-center justify-center">
-        <input
-          type="checkbox"
-          checked={item.purchased}
-          onChange={() => togglePurchased(item)}
-          aria-label={`Marcar ${item.ingredient_name} como ${item.purchased ? 'pendiente' : 'comprado'}`}
-          className="h-6 w-6 accent-primary"
-        />
-      </label>
-    );
-
-    if (item.purchased) {
-      return (
-        <div key={item.id} className="flex min-h-[52px] items-center gap-1 border-b border-line">
-          {checkbox}
-          <button
-            onClick={() => handleEdit(item)}
-            className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-left text-muted line-through"
-          >
-            <span className="min-w-0 truncate text-[15px]">{item.ingredient_name}</span>
-            <span className="flex-none text-sm">{amount}</span>
-          </button>
-          {trashButton}
-        </div>
-      );
-    }
-
     return (
-      <div key={item.id} className="flex min-h-[60px] items-center gap-1 border-b border-line">
-        {checkbox}
+      <li key={item.id} className="flex min-h-12 items-center gap-1 border-t border-soft py-1 pl-1 pr-1">
+        <label className="flex h-11 w-11 flex-none cursor-pointer items-center justify-center">
+          <input
+            type="checkbox"
+            checked={item.purchased}
+            onChange={() => togglePurchased(item)}
+            aria-label={`Marcar ${item.ingredient_name} como ${item.purchased ? 'pendiente' : 'comprado'}`}
+            className="h-6 w-6 accent-primary"
+          />
+        </label>
         <button
+          type="button"
           onClick={() => handleEdit(item)}
-          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-px text-left hover:text-primary"
+          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-left"
         >
-          <span className="w-full truncate font-medium">{item.ingredient_name}</span>
-          <span className="w-full truncate text-sm text-muted">
-            {[amount, item.store, item.notes].filter(Boolean).join(' · ')}
+          <span className={`w-full truncate font-semibold leading-tight ${item.purchased ? 'text-muted line-through' : ''}`}>
+            {item.ingredient_name}
           </span>
+          <span className="w-full truncate text-sm text-muted">{[amount, item.notes].filter(Boolean).join(' · ')}</span>
         </button>
-        {trashButton}
-      </div>
+        <button
+          type="button"
+          onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
+          aria-label={`Eliminar ${item.ingredient_name}`}
+          className={`text-danger ${iconButtonClass}`}
+        >
+          <TrashIcon />
+        </button>
+      </li>
     );
   };
 
+  const renderBlock = (label: string, rows: ShoppingItem[]) => (
+    <div key={label} className={`${cardClass} overflow-hidden`}>
+      <div className="flex items-center gap-2 px-3 pb-1.5 pt-2.5">
+        <h3 className="min-w-0 truncate rounded-lg bg-muted px-2.5 py-0.5 text-[13px] font-bold text-on-primary">{label}</h3>
+        <span className="ml-auto text-sm text-muted">{rows.length}</span>
+      </div>
+      <ul>{rows.map(renderRow)}</ul>
+    </div>
+  );
+
+  const sectionHeading = (title: string, count: number) => (
+    <div className="hidden items-baseline justify-between gap-2 lg:flex">
+      <h2 className="font-display text-[19px] font-bold">{title}</h2>
+      <p className="text-sm text-muted">
+        {count} {count === 1 ? 'artículo' : 'artículos'}
+      </p>
+    </div>
+  );
+
+  const isEmpty = items.length === 0 && !loadError;
+
   return (
-    <div className="flex min-h-screen flex-col gap-4 p-4 lg:gap-6 lg:p-7">
-      {error ? (
-        <ErrorBanner message={error} onDismiss={() => setError(null)} />
-      ) : (
-        loadError && <ErrorBanner message={loadError} />
-      )}
-
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="font-display text-[40px] font-extrabold leading-none tracking-tight lg:text-[44px]">
-          Compras
-        </h1>
-        <button onClick={openAddForm} className={primaryButtonClass}>Añadir</button>
-      </header>
-
-      {items.length === 0 && !loadError && (
-        <div className="py-12 text-center">
-          <h2 className="font-display text-2xl font-extrabold">Lista vacía</h2>
-          <p className="mt-2 text-muted">Añade artículos para tu próxima compra</p>
-        </div>
-      )}
-
-      <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-8">
-        {pendingItems.length > 0 && (
-          <section>
-            <h2 className="mb-1 text-[15px] font-semibold lg:text-base">Por comprar ({pendingItems.length})</h2>
-            {pendingItems.map(renderRow)}
-          </section>
-        )}
-
-        {purchasedItems.length > 0 && (
-          <section className="flex flex-col gap-4">
-            <div>
-              <h2 className="mb-1 text-[15px] font-semibold lg:text-base">Comprados ({purchasedItems.length})</h2>
-              {purchasedItems.map(renderRow)}
-            </div>
-            <div className="flex flex-col gap-1 lg:flex-row lg:items-center lg:gap-2">
-              <button onClick={() => setPurchaseModal(true)} className={`min-h-[52px] lg:min-h-12 ${primaryButtonClass}`}>
-                Pasar {purchasedItems.length} al inventario
-              </button>
-              <button onClick={() => setClearModal(true)} className="min-h-11 px-3 text-[15px] font-semibold">
-                Limpiar comprados
-              </button>
-            </div>
-          </section>
+    <div className="flex min-h-dvh flex-col">
+      <div className="order-1">
+        <TopBar title="Compras" />
+        {error ? (
+          <ErrorBanner message={error} onDismiss={() => setError(null)} />
+        ) : (
+          loadError && <ErrorBanner message={loadError} />
         )}
       </div>
 
+      {isEmpty ? (
+        <div className="order-2 flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center lg:order-3">
+          <span className="flex h-[88px] w-[88px] items-center justify-center rounded-full bg-tint text-primary">
+            <CartIcon size={40} />
+          </span>
+          <h2 className="font-display text-2xl font-bold">Nada por comprar</h2>
+          <p className="max-w-sm text-[15px] text-muted">
+            Apunta algo abajo o añade los ingredientes de una comida desde el calendario.
+          </p>
+        </div>
+      ) : (
+        <div className="order-2 grid grid-cols-1 items-start gap-3 px-4 pb-4 pt-1 lg:order-3 lg:grid-cols-2 lg:gap-5 lg:px-7">
+          <section className="flex min-w-0 flex-col gap-3">
+            {sectionHeading('Por comprar', pendingItems.length)}
+            {groupByStore(pendingItems).map((group) => renderBlock(group.store, group.items))}
+          </section>
+
+          {purchasedItems.length > 0 && (
+            <section className="flex min-w-0 flex-col gap-3">
+              {sectionHeading('En el carro', purchasedItems.length)}
+              {renderBlock('Ya en el carro', purchasedItems)}
+              <button type="button" onClick={() => setPurchaseModal(true)} className={`${primaryButtonClass} bg-tint! text-primary! lg:bg-primary! lg:text-on-primary!`}>
+                <BoxIcon size={20} />
+                Pasar {purchasedItems.length} al inventario
+              </button>
+              <button type="button" onClick={() => setClearModal(true)} className="min-h-11 px-3 text-[15px] font-semibold">
+                Limpiar comprados
+              </button>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Below the list on a phone, under the title on desktop. */}
+      <PageFooter className="order-3 lg:static lg:order-2 lg:mt-0 lg:border-0 lg:px-7 lg:pb-3 lg:pt-3">
+        <form onSubmit={handleQuickAdd} className="flex gap-2 lg:w-[360px]">
+          <input
+            type="text"
+            aria-label="Apuntar artículo"
+            placeholder="Apuntar algo…"
+            enterKeyHint="done"
+            maxLength={200}
+            value={quickName}
+            onChange={(e) => setQuickName(e.target.value)}
+            className={`${fieldClass} rounded-full!`}
+          />
+          <AddButton label="Añadir con más detalles" onClick={openAddForm} />
+        </form>
+      </PageFooter>
+
       {showForm && (
         <FormDialog title={editingItem ? 'Editar artículo' : 'Añadir a la lista'} onClose={closeForm}>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex flex-1 flex-col">
+            <div className="flex flex-col gap-4 px-4 pb-4 pt-1">
             <div>
               <label htmlFor="ingredient_name" className={labelClass}>Artículo</label>
               <input
@@ -334,20 +374,23 @@ export default function ShoppingPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 pt-2 lg:flex-row-reverse">
-              <button type="submit" className={`min-h-[52px] lg:flex-1 ${primaryButtonClass}`}>
+            </div>
+
+            <PageFooter className="lg:rounded-b-3xl">
+              <button type="submit" className={primaryButtonClass}>
                 {editingItem ? 'Guardar cambios' : 'Añadir'}
               </button>
-              <button type="button" onClick={closeForm} className={`lg:flex-1 ${secondaryButtonClass}`}>
+              <button type="button" onClick={closeForm} className={secondaryButtonClass}>
                 Cancelar
               </button>
-            </div>
+            </PageFooter>
           </form>
         </FormDialog>
       )}
 
       {purchaseModal && (
         <ConfirmDialog
+          sheet
           title="¿Pasar al inventario?"
           confirmLabel="Confirmar"
           busy={purchaseLoading}
@@ -356,7 +399,7 @@ export default function ShoppingPage() {
         >
           <ul className="max-h-56 overflow-y-auto">
             {purchasedItems.map((item) => (
-              <li key={item.id} className="flex justify-between gap-3 border-b border-line py-2">
+              <li key={item.id} className="flex justify-between gap-3 border-b border-soft py-2">
                 <span className="min-w-0 truncate font-medium text-ink">{item.ingredient_name}</span>
                 <span className="flex-none text-sm">{formatQuantity(item.quantity, item.unit)}</span>
               </li>

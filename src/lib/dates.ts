@@ -1,5 +1,13 @@
 export type ViewMode = 'week' | 'month';
 
+export const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+export const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+export const isSameDay = (first: Date, second: Date): boolean => first.toDateString() === second.toDateString();
+
+// "Jueves 31"
+export const formatDayTitle = (date: Date): string => `${DAY_NAMES_FULL[date.getDay()]} ${date.getDate()}`;
+
 // Built from local parts: toISOString() converts to UTC and returns the previous day in Spain.
 export function formatDateKey(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');

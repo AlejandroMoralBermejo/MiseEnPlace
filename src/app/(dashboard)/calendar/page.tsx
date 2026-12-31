@@ -1,53 +1,53 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { ConfirmDialog, FormDialog, LoadingScreen } from '@/components/Dialog';
+import { AddButton, FloatingAddButton } from '@/components/AddButton';
+import { ErrorBanner } from '@/components/ErrorBanner';
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon, TrashIcon } from '@/components/Icons';
+import { MealChip } from '@/components/MealChip';
+import { PageFooter, TopBar } from '@/components/Shell';
 import {
-  ConfirmDialog,
-  FormDialog,
-  LoadingScreen,
+  cardClass,
+  dangerOutlineButtonClass,
   fieldClass,
   iconButtonClass,
   labelClass,
+  pillClass,
   primaryButtonClass,
   secondaryButtonClass,
   textareaClass,
-} from '@/components/Dialog';
-import { ErrorBanner } from '@/components/ErrorBanner';
-import { ChevronLeftIcon, ChevronRightIcon, TrashIcon } from '@/components/Icons';
+} from '@/components/ui';
 import {
+  MONTH_NAMES,
   formatDateKey,
+  formatDayTitle,
   getMonthDays,
   getVisibleRange,
   getWeekDays,
+  isSameDay,
   shiftMonth,
   type ViewMode,
 } from '@/lib/dates';
 import { api, errorMessage } from '@/lib/api';
-import { buildChecklist, parseIngredients, toShoppingRows, type ChecklistItem } from '@/lib/ingredients';
+import { addIngredients, buildChecklist, parseIngredients, toShoppingRows, type ChecklistItem } from '@/lib/ingredients';
+import { mealCountLabel, mealTypeColor, memberName } from '@/lib/meals';
 import { type Meal, type MealType, type Member } from '@/types';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
-
-const MEAL_TYPE_COLORS: Record<number, string> = {
-  1: 'bg-meal-1',
-  2: 'bg-meal-2',
-  3: 'bg-meal-3',
-  4: 'bg-meal-4',
-  5: 'bg-meal-5',
-};
+import { useNewShortcut } from '@/lib/useNewShortcut';
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-function isSameDay(d1: Date, d2: Date): boolean {
-  return d1.toDateString() === d2.toDateString();
-}
-
-function mealColor(meal: Meal): string {
-  return MEAL_TYPE_COLORS[meal.meal_type_id] || MEAL_TYPE_COLORS[1];
-}
+const emptyForm = (date: string) => ({
+  name: '',
+  ingredients: [] as string[],
+  preparation: '',
+  date,
+  meal_type_id: 1,
+  responsible_id: '',
+});
 
 export default function CalendarPage() {
   const [meals, setMeals] = useState<Meal[]>([]);
@@ -69,14 +69,9 @@ export default function CalendarPage() {
   const [checklistError, setChecklistError] = useState<string | null>(null);
   const [shoppingNotice, setShoppingNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    ingredients: '',
-    preparation: '',
-    date: '',
-    meal_type_id: 1,
-    responsible_id: '',
-  });
+  const [formData, setFormData] = useState(emptyForm(''));
+  // Typed in the ingredient field but not yet turned into a tag.
+  const [ingredientDraft, setIngredientDraft] = useState('');
 
   const { start, end } = getVisibleRange(currentDate, viewMode);
 
@@ -113,8 +108,10 @@ export default function CalendarPage() {
   const getMealTypeName = (meal: Meal): string =>
     mealTypes.find((type) => type.id === meal.meal_type_id)?.name || '';
 
-  const getResponsibleName = (meal: Meal): string =>
-    members.find((member) => member.id === meal.responsible_id)?.full_name || 'Sin asignar';
+  const getResponsibleName = (meal: Meal): string => {
+    const name = memberName(members, meal.responsible_id);
+    return name ? `Cocina ${name}` : 'Sin asignar';
+  };
 
   const toggleDayExpand = (dateKey: string) => {
     setExpandedDays((prev) => {
@@ -130,14 +127,8 @@ export default function CalendarPage() {
 
   const openAddMeal = (date: Date) => {
     setMealToEdit(null);
-    setFormData({
-      name: '',
-      ingredients: '',
-      preparation: '',
-      date: formatDateKey(date),
-      meal_type_id: 1,
-      responsible_id: '',
-    });
+    setFormData(emptyForm(formatDateKey(date)));
+    setIngredientDraft('');
     setShowMealForm(true);
   };
 
@@ -145,12 +136,13 @@ export default function CalendarPage() {
     setMealToEdit(meal);
     setFormData({
       name: meal.name,
-      ingredients: (meal.ingredients || []).join(', '),
+      ingredients: meal.ingredients || [],
       preparation: meal.preparation || '',
       date: meal.date,
       meal_type_id: meal.meal_type_id,
       responsible_id: meal.responsible_id || '',
     });
+    setIngredientDraft('');
     setShowMealForm(true);
   };
 
@@ -160,13 +152,26 @@ export default function CalendarPage() {
     setShoppingNotice(null);
   };
 
+  useNewShortcut(() => openAddMeal(new Date()));
+
+  const commitIngredientDraft = () => {
+    setFormData({ ...formData, ingredients: addIngredients(formData.ingredients, ingredientDraft) });
+    setIngredientDraft('');
+  };
+
+  const removeIngredient = (index: number) => {
+    setFormData({ ...formData, ingredients: formData.ingredients.filter((_, i) => i !== index) });
+  };
+
+  const allIngredients = () => addIngredients(formData.ingredients, ingredientDraft);
+
   const openShoppingChecklist = async () => {
     setShoppingNotice(null);
     setChecklistError(null);
     try {
       const pendingItems = await api.shopping.list(false);
       const pending = pendingItems.map((item) => item.ingredient_name);
-      setChecklist(buildChecklist(parseIngredients(formData.ingredients), pending));
+      setChecklist(buildChecklist(parseIngredients(allIngredients().join(',')), pending));
     } catch (fetchError) {
       // Shown next to the button: the page banner sits behind the full-screen form on a phone.
       setShoppingNotice({ text: `No se pudo leer la lista de la compra: ${errorMessage(fetchError)}`, isError: true });
@@ -205,10 +210,7 @@ export default function CalendarPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ingredients = formData.ingredients
-      .split(',')
-      .map((i) => i.trim())
-      .filter((i) => i);
+    const ingredients = allIngredients();
 
     const meal = {
       name: formData.name,
@@ -231,7 +233,8 @@ export default function CalendarPage() {
     }
 
     setShowMealForm(false);
-    setFormData({ name: '', ingredients: '', preparation: '', date: '', meal_type_id: 1, responsible_id: '' });
+    setFormData(emptyForm(''));
+    setIngredientDraft('');
     setMealToEdit(null);
     loadData();
   };
@@ -279,69 +282,87 @@ export default function CalendarPage() {
   };
 
   if (loading) {
-    return <LoadingScreen label="Cargando calendario..." />;
+    return <LoadingScreen title="Calendario" label="Cargando calendario..." />;
   }
 
   const today = new Date();
-  const selectedDayTitle = `${DAY_NAMES_FULL[currentDate.getDay()]} ${currentDate.getDate()}`;
+  const selectedDayTitle = formatDayTitle(currentDate);
   const selectedDayMeals = getAllMealsForDay(currentDate);
   const unit = viewMode === 'week' ? 'Semana' : 'Mes';
+  const periodLabel = viewMode === 'week' ? getWeekLabel() : getMonthLabel();
+  const emptyDay = selectedDayMeals.length === 0 && !loadError;
+
+  const periodNavigator = (
+    <div className="flex items-center justify-between gap-1 lg:gap-2">
+      <button type="button" onClick={() => navigate(-1)} aria-label={`${unit} anterior`} className={iconButtonClass}>
+        <ChevronLeftIcon />
+      </button>
+      <p className="whitespace-nowrap font-bold">{periodLabel}</p>
+      <button type="button" onClick={() => navigate(1)} aria-label={`${unit} siguiente`} className={iconButtonClass}>
+        <ChevronRightIcon />
+      </button>
+    </div>
+  );
+
+  const todayButton = (
+    <button type="button" onClick={goToToday} className="min-h-11 flex-none rounded-xl px-2 text-[15px] font-bold text-primary hover:bg-tint">
+      Hoy
+    </button>
+  );
+
+  const viewSwitch = (
+    <div className="mr-2 flex flex-none gap-0.5 rounded-xl border border-line bg-surface p-0.5 lg:mr-0">
+      {(['week', 'month'] as const).map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setViewMode(mode)}
+          aria-pressed={viewMode === mode}
+          className={`min-h-11 rounded-[9px] px-3 text-sm font-bold lg:min-h-10 ${
+            viewMode === mode ? 'bg-tint text-primary' : 'text-muted'
+          }`}
+        >
+          {mode === 'week' ? 'Semana' : 'Mes'}
+        </button>
+      ))}
+    </div>
+  );
+
+  const selectedDayHeading = (
+    <div className="flex items-baseline justify-between gap-2">
+      <h2 className="font-display text-[19px] font-bold">{selectedDayTitle}</h2>
+      <p className="text-sm text-muted">{mealCountLabel(selectedDayMeals.length)}</p>
+    </div>
+  );
 
   return (
-    <div className="flex min-h-screen flex-col gap-3 p-4 lg:gap-5 lg:p-7">
+    <div className="flex min-h-dvh flex-col">
+      <TopBar title="Calendario">
+        <div className="hidden items-center gap-2 lg:flex">
+          {periodNavigator}
+          {todayButton}
+        </div>
+        {viewSwitch}
+        <span className="max-lg:hidden">
+          <AddButton label="Añadir comida" onClick={() => openAddMeal(currentDate)} />
+        </span>
+      </TopBar>
+
       {error ? (
         <ErrorBanner message={error} onDismiss={() => setError(null)} />
       ) : (
         loadError && <ErrorBanner message={loadError} />
       )}
 
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-[40px] font-extrabold leading-none tracking-tight lg:text-[44px]">
-          <span className="lg:hidden">
-            {viewMode === 'week' ? selectedDayTitle : MONTH_NAMES[currentDate.getMonth()]}
-          </span>
-          <span className="hidden lg:inline">{getMonthLabel()}</span>
-        </h1>
-        <button type="button" onClick={goToToday} className={`lg:hidden ${secondaryButtonClass}`}>Hoy</button>
-        <button type="button" onClick={() => openAddMeal(currentDate)} className={`hidden lg:block ${primaryButtonClass}`}>
-          Añadir comida
-        </button>
-      </header>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-0.5 lg:gap-1">
-          <button type="button" onClick={() => navigate(-1)} aria-label={`${unit} anterior`} className={iconButtonClass}>
-            <ChevronLeftIcon />
-          </button>
-          <p className="text-[15px] font-medium text-muted lg:text-base">
-            {viewMode === 'week' ? getWeekLabel() : currentDate.getFullYear()}
-          </p>
-          <button type="button" onClick={() => navigate(1)} aria-label={`${unit} siguiente`} className={iconButtonClass}>
-            <ChevronRightIcon />
-          </button>
-          <button type="button" onClick={goToToday} className={`ml-2 hidden lg:block ${secondaryButtonClass}`}>Hoy</button>
-        </div>
-        <div className="flex rounded-full bg-surface p-0.5">
-          {(['week', 'month'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setViewMode(mode)}
-              aria-pressed={viewMode === mode}
-              className={`min-h-10 rounded-full px-3 text-sm lg:px-4 lg:text-[15px] ${
-                viewMode === mode ? 'bg-ink font-semibold text-ground' : 'font-medium'
-              }`}
-            >
-              {mode === 'week' ? 'Semana' : 'Mes'}
-            </button>
-          ))}
-        </div>
+      <div className="flex items-center justify-between px-2 lg:hidden">
+        <div className="min-w-0 flex-1">{periodNavigator}</div>
+        {todayButton}
       </div>
 
       {viewMode === 'week' ? (
         <>
           {/* Mobile: one day at a time */}
-          <div className="grid grid-cols-7 gap-1 lg:hidden">
+          <div className="grid grid-cols-7 gap-1.5 px-4 pb-3 pt-1 lg:hidden">
             {getWeekDays(currentDate).map((day, index) => {
               const selected = isSameDay(day, currentDate);
               const isToday = isSameDay(day, today);
@@ -351,31 +372,37 @@ export default function CalendarPage() {
                   type="button"
                   onClick={() => setCurrentDate(day)}
                   aria-pressed={selected}
-                  aria-label={`${DAY_NAMES_FULL[day.getDay()]} ${day.getDate()}`}
-                  className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl ${
-                    selected ? 'bg-primary text-on-primary' : isToday ? 'text-primary' : ''
+                  aria-label={formatDayTitle(day)}
+                  className={`flex h-[68px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] border ${
+                    selected
+                      ? 'border-primary bg-primary text-on-primary'
+                      : `border-line bg-surface ${isToday ? 'text-primary' : ''}`
                   }`}
                 >
-                  <span className="text-xs font-medium">{DAY_LETTERS[index]}</span>
-                  <span className="text-[17px] font-semibold">{day.getDate()}</span>
+                  <span className="text-xs font-semibold">{DAY_LETTERS[index]}</span>
+                  <span className="font-display text-lg font-bold">{day.getDate()}</span>
+                  <span aria-hidden="true" className="flex h-[5px] gap-0.5">
+                    {getAllMealsForDay(day).slice(0, 3).map((meal) => (
+                      <span key={meal.id} className={`h-[5px] w-[5px] rounded-full ${selected ? 'bg-on-primary' : 'bg-primary'}`}></span>
+                    ))}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-col gap-2 lg:hidden">
+          <div className="flex flex-col gap-2.5 px-4 pb-4 lg:hidden">
+            {selectedDayHeading}
             {selectedDayMeals.map((meal) => (
-              <article key={meal.id} className="flex items-start gap-1 rounded-2xl bg-surface py-3 pl-3.5 pr-1">
+              <article key={meal.id} className={`${cardClass} flex items-center gap-2 py-3 pl-4 pr-2`}>
                 <button
                   type="button"
                   onClick={() => openEditMeal(meal)}
-                  className="flex min-w-0 flex-1 flex-col items-start gap-1.5 text-left"
+                  className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left"
                 >
-                  <span className={`rounded-[10px] px-2 py-0.5 text-xs font-semibold text-on-primary ${mealColor(meal)}`}>
-                    {getMealTypeName(meal)}
-                  </span>
-                  <span className="font-display text-xl font-medium leading-tight">{meal.name}</span>
-                  <span className="text-sm text-muted">{getResponsibleName(meal)}</span>
+                  <MealChip typeId={meal.meal_type_id} name={getMealTypeName(meal)} />
+                  <span className="max-w-full break-words font-display text-[19px] font-semibold leading-tight">{meal.name}</span>
+                  <span className="max-w-full truncate text-sm text-muted">{getResponsibleName(meal)}</span>
                 </button>
                 <button
                   type="button"
@@ -387,61 +414,41 @@ export default function CalendarPage() {
                 </button>
               </article>
             ))}
-            {selectedDayMeals.length === 0 && !loadError && (
-              <p className="py-6 text-center text-muted">Sin comidas este día</p>
-            )}
+            {emptyDay && <p className="py-6 text-center text-muted">Sin comidas este día</p>}
           </div>
 
-          <button
-            type="button"
-            onClick={() => openAddMeal(currentDate)}
-            className={`sticky bottom-[calc(5rem_+_env(safe-area-inset-bottom))] mt-auto min-h-[52px] lg:hidden ${primaryButtonClass}`}
-          >
-            Añadir comida
-          </button>
-
           {/* Desktop: the whole week */}
-          <div className="hidden flex-1 grid-cols-7 gap-2 lg:grid">
-            {getWeekDays(currentDate).map((day, index) => {
+          <div className="hidden grid-cols-7 gap-2 px-7 py-4 lg:grid xl:gap-2.5">
+            {getWeekDays(currentDate).map((day) => {
               const isToday = isSameDay(day, today);
               return (
-                <section
-                  key={day.toISOString()}
-                  className={`flex min-h-[560px] min-w-0 flex-col gap-2 rounded-2xl p-2.5 ${
-                    isToday ? 'border-2 border-primary' : 'border border-line'
-                  }`}
-                >
+                <section key={day.toISOString()} className="flex min-w-0 flex-col gap-2">
                   <h2
-                    className={`flex items-baseline justify-between gap-1 px-0.5 py-1 text-sm font-medium ${
-                      isToday ? 'text-primary' : 'text-muted'
+                    className={`rounded-[10px] px-2 py-1.5 font-display text-[15px] font-bold ${
+                      isToday ? 'bg-primary text-on-primary' : ''
                     }`}
                   >
-                    {DAY_NAMES[index]}
-                    <span className={`font-display text-[26px] font-extrabold ${isToday ? '' : 'text-ink'}`}>
-                      {day.getDate()}
-                    </span>
+                    {formatDayTitle(day)}
                   </h2>
                   {getAllMealsForDay(day).map((meal) => (
                     <button
                       key={meal.id}
                       type="button"
                       onClick={() => openEditMeal(meal)}
-                      className="flex flex-col items-start gap-1 rounded-xl bg-surface p-2.5 text-left transition-colors hover:bg-line/40"
+                      className="flex min-w-0 flex-col items-start gap-1 rounded-xl border border-soft bg-surface p-2 text-left hover:bg-tint"
                     >
-                      <span className={`rounded-lg px-1.5 py-0.5 text-xs font-semibold text-on-primary ${mealColor(meal)}`}>
-                        {getMealTypeName(meal)}
-                      </span>
-                      <span className="w-full break-words text-[15px] font-semibold leading-tight">{meal.name}</span>
-                      <span className="w-full truncate text-[13px] text-muted">{getResponsibleName(meal)}</span>
+                      <MealChip typeId={meal.meal_type_id} name={getMealTypeName(meal)} />
+                      <span className="w-full break-words font-display text-[15px] font-semibold leading-tight">{meal.name}</span>
+                      <span className="w-full truncate text-[13px] text-muted">{memberName(members, meal.responsible_id) ?? 'Sin asignar'}</span>
                     </button>
                   ))}
                   <button
                     type="button"
                     onClick={() => openAddMeal(day)}
-                    aria-label={`Añadir comida el ${DAY_NAMES_FULL[day.getDay()]} ${day.getDate()}`}
-                    className="mt-auto min-h-11 rounded-xl border border-dashed border-line text-sm font-semibold transition-colors hover:bg-surface"
+                    aria-label={`Añadir comida el ${formatDayTitle(day)}`}
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-dashed border-line text-primary hover:bg-surface"
                   >
-                    Añadir
+                    <PlusIcon />
                   </button>
                 </section>
               );
@@ -451,9 +458,9 @@ export default function CalendarPage() {
       ) : (
         <>
           {/* Mobile: dots per day, selected day below */}
-          <section aria-label={getMonthLabel()} className="grid grid-cols-7 gap-0.5 lg:hidden">
+          <section aria-label={getMonthLabel()} className={`${cardClass} mx-4 mb-3 grid grid-cols-7 gap-x-0.5 gap-y-1 px-2 py-3 lg:hidden`}>
             {DAY_LETTERS.map((letter) => (
-              <span key={letter} className="py-1 text-center text-xs font-medium text-muted">{letter}</span>
+              <span key={letter} className="text-center text-xs font-bold text-muted">{letter}</span>
             ))}
             {getMonthDays(currentDate).map((day, index) => {
               if (!day) return <span key={`empty-${index}`}></span>;
@@ -466,15 +473,15 @@ export default function CalendarPage() {
                   type="button"
                   onClick={() => setCurrentDate(day)}
                   aria-pressed={selected}
-                  aria-label={`${day.getDate()} de ${MONTH_NAMES[day.getMonth()]}, ${dayMeals.length} ${dayMeals.length === 1 ? 'comida' : 'comidas'}`}
-                  className={`flex h-[50px] flex-col items-center justify-center gap-1 rounded-xl text-[15px] font-semibold ${
-                    selected ? 'bg-ink text-ground' : isToday ? 'text-primary' : ''
+                  aria-label={`${day.getDate()} de ${MONTH_NAMES[day.getMonth()]}, ${mealCountLabel(dayMeals.length)}`}
+                  className={`flex h-[46px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[15px] font-semibold ${
+                    selected ? 'bg-primary text-on-primary' : isToday ? 'text-primary' : ''
                   }`}
                 >
                   {day.getDate()}
-                  <span aria-hidden="true" className="flex h-1.5 gap-[3px]">
-                    {dayMeals.slice(0, 4).map((meal) => (
-                      <span key={meal.id} className={`h-1.5 w-1.5 rounded-full ${mealColor(meal)}`}></span>
+                  <span aria-hidden="true" className="flex h-[5px] gap-0.5">
+                    {dayMeals.slice(0, 3).map((meal) => (
+                      <span key={meal.id} className={`h-[5px] w-[5px] rounded-full ${selected ? 'bg-on-primary' : 'bg-primary'}`}></span>
                     ))}
                   </span>
                 </button>
@@ -482,35 +489,33 @@ export default function CalendarPage() {
             })}
           </section>
 
-          <div className="flex flex-col gap-1.5 lg:hidden">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-xl font-extrabold">{selectedDayTitle}</h2>
-              <button type="button" onClick={() => openAddMeal(currentDate)} className={primaryButtonClass}>
-                Añadir comida
-              </button>
-            </div>
-            {selectedDayMeals.map((meal) => (
-              <button
-                key={meal.id}
-                type="button"
-                onClick={() => openEditMeal(meal)}
-                className="flex min-h-11 items-center gap-2.5 rounded-xl bg-surface px-3 py-2 text-left"
-              >
-                <span className={`flex-none rounded-lg px-1.5 py-0.5 text-xs font-semibold text-on-primary ${mealColor(meal)}`}>
-                  {getMealTypeName(meal)}
-                </span>
-                <span className="min-w-0 truncate text-[15px] font-medium">{meal.name}</span>
-              </button>
-            ))}
-            {selectedDayMeals.length === 0 && !loadError && (
-              <p className="py-4 text-center text-muted">Sin comidas este día</p>
+          <div className="flex flex-col gap-2.5 px-4 pb-4 lg:hidden">
+            {selectedDayHeading}
+            {selectedDayMeals.length > 0 && (
+              <div className={`${cardClass} px-4 py-1.5`}>
+                {selectedDayMeals.map((meal) => (
+                  <button
+                    key={meal.id}
+                    type="button"
+                    onClick={() => openEditMeal(meal)}
+                    className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
+                  >
+                    <MealChip typeId={meal.meal_type_id} name={getMealTypeName(meal)} />
+                    <span className="min-w-0 flex-1 truncate font-semibold">{meal.name}</span>
+                    <span className="max-w-[30%] flex-none truncate text-sm text-muted">
+                      {memberName(members, meal.responsible_id)}
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
+            {emptyDay && <p className="py-4 text-center text-muted">Sin comidas este día</p>}
           </div>
 
           {/* Desktop: full month grid */}
-          <div className="hidden grid-cols-7 gap-1 lg:grid">
+          <div className="hidden grid-cols-7 gap-1.5 px-7 py-4 lg:grid">
             {DAY_NAMES.map((name) => (
-              <span key={name} className="px-2 py-0.5 text-sm font-medium text-muted">{name}</span>
+              <span key={name} className="px-2 py-0.5 text-sm font-bold text-muted">{name}</span>
             ))}
             {getMonthDays(currentDate).map((day, index) => {
               if (!day) return <span key={`empty-${index}`}></span>;
@@ -522,8 +527,8 @@ export default function CalendarPage() {
               return (
                 <div
                   key={day.toISOString()}
-                  className={`flex min-h-[116px] min-w-0 flex-col gap-1 rounded-xl p-1.5 ${
-                    isToday ? 'border-2 border-primary' : 'border border-line'
+                  className={`flex min-h-[116px] min-w-0 flex-col gap-1 rounded-xl border bg-surface p-1.5 ${
+                    isToday ? 'border-2 border-primary' : 'border-soft'
                   }`}
                 >
                   <button
@@ -531,7 +536,7 @@ export default function CalendarPage() {
                     onClick={() => openAddMeal(day)}
                     aria-label={`Añadir comida el ${day.getDate()} de ${MONTH_NAMES[day.getMonth()]}`}
                     title="Añadir comida"
-                    className={`rounded px-0.5 text-left text-[15px] font-semibold hover:bg-surface ${isToday ? 'text-primary' : ''}`}
+                    className={`rounded px-0.5 text-left font-display text-[15px] font-bold hover:bg-tint ${isToday ? 'text-primary' : ''}`}
                   >
                     {day.getDate()}
                   </button>
@@ -540,7 +545,7 @@ export default function CalendarPage() {
                       key={meal.id}
                       type="button"
                       onClick={() => openEditMeal(meal)}
-                      className={`rounded-md px-1.5 py-0.5 text-left text-xs font-semibold text-on-primary ${mealColor(meal)} ${
+                      className={`rounded-md px-1.5 py-0.5 text-left text-xs font-semibold ${mealTypeColor(meal.meal_type_id)} ${
                         isExpanded ? 'whitespace-normal break-words leading-snug' : 'truncate'
                       }`}
                     >
@@ -564,48 +569,48 @@ export default function CalendarPage() {
         </>
       )}
 
+      <FloatingAddButton label="Añadir comida" onClick={() => openAddMeal(currentDate)} />
+
       {showMealForm && (
         <FormDialog title={mealToEdit ? 'Editar comida' : 'Nueva comida'} onClose={closeMealForm}>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-            <div>
-              <label htmlFor="meal-name" className={labelClass}>Nombre</label>
-              <input
-                id="meal-name"
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-                className={fieldClass}
-              />
-            </div>
-
-            <fieldset>
-              <legend className={labelClass}>Tipo</legend>
-              <div className="flex flex-wrap gap-1.5">
-                {mealTypes.map((type) => {
-                  const selected = formData.meal_type_id === type.id;
-                  return (
-                    <button
-                      key={type.id}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, meal_type_id: type.id })}
-                      aria-pressed={selected}
-                      className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${
-                        selected
-                          ? `border-transparent text-on-primary ${MEAL_TYPE_COLORS[type.id] || MEAL_TYPE_COLORS[1]}`
-                          : 'border-line'
-                      }`}
-                    >
-                      {type.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <div className="grid grid-cols-2 gap-2.5">
+          <form onSubmit={handleSubmit} className="flex flex-1 flex-col">
+            <div className="flex flex-col gap-4 px-4 pb-4 pt-1">
               <div>
-                <label htmlFor="meal-date" className={labelClass}>Fecha</label>
+                <label htmlFor="meal-name" className={labelClass}>¿Qué se come?</label>
+                <input
+                  id="meal-name"
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  required
+                  className={fieldClass}
+                />
+              </div>
+
+              <fieldset>
+                <legend className={labelClass}>Tipo</legend>
+                <div className="flex flex-wrap gap-2.5">
+                  {mealTypes.map((type) => {
+                    const selected = formData.meal_type_id === type.id;
+                    return (
+                      <button
+                        key={type.id}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, meal_type_id: type.id })}
+                        aria-pressed={selected}
+                        className={`min-h-11 rounded-xl px-3.5 text-sm font-semibold ${mealTypeColor(type.id)} ${
+                          selected ? 'ring-2 ring-ink' : ''
+                        }`}
+                      >
+                        {type.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div>
+                <label htmlFor="meal-date" className={labelClass}>Día</label>
                 <input
                   id="meal-date"
                   type="date"
@@ -615,83 +620,115 @@ export default function CalendarPage() {
                   className={fieldClass}
                 />
               </div>
-              <div>
-                <label htmlFor="meal-responsible" className={labelClass}>Responsable</label>
-                <select
-                  id="meal-responsible"
-                  value={formData.responsible_id}
-                  onChange={(e) => setFormData({ ...formData, responsible_id: e.target.value })}
-                  className={fieldClass}
-                >
-                  <option value="">Sin asignar</option>
-                  {members.map((member) => (
-                    <option key={member.id} value={member.id}>{member.full_name}</option>
+
+              <fieldset>
+                <legend className={labelClass}>¿Quién cocina?</legend>
+                <div className="flex flex-wrap gap-2">
+                  {[...members, { id: '', full_name: 'Sin asignar' }].map((member) => (
+                    <button
+                      key={member.id}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, responsible_id: member.id })}
+                      aria-pressed={formData.responsible_id === member.id}
+                      className={`max-w-full truncate ${pillClass(formData.responsible_id === member.id)}`}
+                    >
+                      {member.full_name}
+                    </button>
                   ))}
-                </select>
-              </div>
-            </div>
+                </div>
+              </fieldset>
 
-            <div>
-              <label htmlFor="meal-ingredients" className={labelClass}>Ingredientes, separados por comas</label>
-              <textarea
-                id="meal-ingredients"
-                rows={2}
-                value={formData.ingredients}
-                onChange={(e) => setFormData({ ...formData, ingredients: e.target.value })}
-                className={textareaClass}
-              />
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <button
-                  type="button"
-                  onClick={openShoppingChecklist}
-                  disabled={parseIngredients(formData.ingredients).length === 0}
-                  className={secondaryButtonClass}
-                >
-                  Añadir a la compra
-                </button>
-                {shoppingNotice && (
-                  <p
-                    role={shoppingNotice.isError ? 'alert' : 'status'}
-                    className={`break-words text-sm font-medium ${shoppingNotice.isError ? 'text-danger' : 'text-primary'}`}
-                  >
-                    {shoppingNotice.text}
-                  </p>
+              <div className="flex flex-col gap-2">
+                <label htmlFor="meal-ingredient" className="text-sm font-semibold">Ingredientes</label>
+                {formData.ingredients.length > 0 && (
+                  <ul className="flex flex-wrap gap-2">
+                    {formData.ingredients.map((ingredient, index) => (
+                      <li key={`${ingredient}-${index}`} className="flex max-w-full items-center rounded-full bg-tint pl-3 text-sm font-semibold">
+                        <span className="min-w-0 break-words">{ingredient}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeIngredient(index)}
+                          aria-label={`Quitar ${ingredient}`}
+                          className="flex h-11 w-11 flex-none items-center justify-center rounded-full text-muted"
+                        >
+                          <CloseIcon size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 )}
+                <div className="flex gap-2">
+                  <input
+                    id="meal-ingredient"
+                    type="text"
+                    aria-label="Nuevo ingrediente"
+                    placeholder="Escribe un ingrediente"
+                    value={ingredientDraft}
+                    onChange={(e) => setIngredientDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      // Enter adds the ingredient instead of saving the meal.
+                      e.preventDefault();
+                      commitIngredientDraft();
+                    }}
+                    className={fieldClass}
+                  />
+                  <AddButton label="Añadir ingrediente" onClick={commitIngredientDraft} disabled={!ingredientDraft.trim()} />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label htmlFor="meal-preparation" className={labelClass}>Preparación (opcional)</label>
-              <textarea
-                id="meal-preparation"
-                rows={3}
-                value={formData.preparation}
-                onChange={(e) => setFormData({ ...formData, preparation: e.target.value })}
-                placeholder="Pasos de la receta"
-                className={textareaClass}
-              />
-            </div>
+              <div>
+                <label htmlFor="meal-preparation" className={labelClass}>Preparación (opcional)</label>
+                <textarea
+                  id="meal-preparation"
+                  rows={3}
+                  value={formData.preparation}
+                  onChange={(e) => setFormData({ ...formData, preparation: e.target.value })}
+                  placeholder="Pasos de la receta"
+                  className={textareaClass}
+                />
+              </div>
 
-            <div className="flex flex-col gap-1.5 pt-1">
-              <button type="submit" className={`min-h-[52px] ${primaryButtonClass}`}>
-                {mealToEdit ? 'Guardar cambios' : 'Añadir comida'}
-              </button>
               {mealToEdit && (
                 <button
                   type="button"
                   onClick={() => setDeleteConfirm({ show: true, id: mealToEdit.id, name: mealToEdit.name })}
-                  className="min-h-11 text-[15px] font-semibold text-danger"
+                  className={dangerOutlineButtonClass}
                 >
+                  <TrashIcon />
                   Eliminar comida
                 </button>
               )}
             </div>
+
+            <PageFooter className="lg:rounded-b-3xl">
+              {shoppingNotice && (
+                <p
+                  role={shoppingNotice.isError ? 'alert' : 'status'}
+                  className={`break-words text-center text-sm font-semibold ${shoppingNotice.isError ? 'text-danger' : 'text-success'}`}
+                >
+                  {shoppingNotice.text}
+                </p>
+              )}
+              <button type="submit" className={primaryButtonClass}>
+                {mealToEdit ? 'Guardar cambios' : 'Añadir comida'}
+              </button>
+              <button
+                type="button"
+                onClick={openShoppingChecklist}
+                disabled={allIngredients().length === 0}
+                className={secondaryButtonClass}
+              >
+                Añadir a la compra
+              </button>
+            </PageFooter>
           </form>
         </FormDialog>
       )}
 
       {checklist && (
         <ConfirmDialog
+          sheet
           title="Añadir a la compra"
           confirmLabel={`Añadir ${checklist.filter((item) => item.checked).length}`}
           busy={checklistBusy}
@@ -699,19 +736,23 @@ export default function CalendarPage() {
           onConfirm={addChecklistToShopping}
           onCancel={() => setChecklist(null)}
         >
-          <p className="mb-3">Desmarca lo que no necesites comprar.</p>
-          <ul className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
+          <p className="mb-2">
+            {formData.name.trim() ? `Para ${formData.name.trim()}. ` : ''}Desmarca lo que no haga falta.
+          </p>
+          <ul className="flex max-h-[45dvh] flex-col overflow-y-auto">
             {checklist.map((item, index) => (
               <li key={item.name}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-surface">
+                <label className="flex min-h-12 cursor-pointer items-center gap-3">
                   <input
                     type="checkbox"
                     checked={item.checked}
                     onChange={() => toggleChecklistItem(index)}
-                    className="h-5 w-5 flex-none accent-primary"
+                    className="h-6 w-6 flex-none accent-primary"
                   />
-                  <span className="min-w-0 flex-1 break-words font-medium text-ink">{item.name}</span>
-                  {item.alreadyListed && <span className="flex-none text-xs">ya en la lista</span>}
+                  <span className="min-w-0 flex-1 break-words text-base font-semibold text-ink">{item.name}</span>
+                  {item.alreadyListed && (
+                    <span className="flex-none rounded-lg bg-ground px-2 py-0.5 text-xs font-semibold">Ya en la lista</span>
+                  )}
                 </label>
               </li>
             ))}
@@ -728,7 +769,8 @@ export default function CalendarPage() {
           onConfirm={confirmDelete}
           onCancel={() => { setDeleteConfirm({ show: false, id: null, name: '' }); setDeleteError(null); }}
         >
-          <span className="font-semibold text-ink">{deleteConfirm.name}</span> se eliminará permanentemente.
+          Se quitará <span className="font-semibold text-ink">{deleteConfirm.name}</span> del calendario. Lo ya apuntado en
+          la compra no se borra.
         </ConfirmDialog>
       )}
     </div>

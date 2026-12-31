@@ -6,10 +6,11 @@ function Icon({ path, size = 20 }: { path: string; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      className="flex-none"
     >
       <path d={path} />
     </svg>
@@ -27,11 +28,21 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
-export const ChevronLeftIcon =() => <Icon path="M15 19l-7-7 7-7" />;
-export const ChevronRightIcon = () => <Icon path="M9 5l7 7-7 7" />;
-export const CloseIcon = () => <Icon path="M6 6l12 12M18 6L6 18" size={22} />;
+type IconProps = { size?: number };
+
+export const MenuIcon = () => <Icon path="M4 6h16M4 12h16M4 18h16" size={24} />;
+export const HomeIcon = ({ size = 22 }: IconProps) => <Icon path="M3 11l9-8 9 8M5 10v10h14V10" size={size} />;
+export const ChevronLeftIcon = () => <Icon path="M15 19l-7-7 7-7" size={22} />;
+export const ChevronRightIcon = ({ size = 22 }: IconProps) => <Icon path="M9 5l7 7-7 7" size={size} />;
+export const CloseIcon = ({ size = 22 }: IconProps) => <Icon path="M6 6l12 12M18 6L6 18" size={size} />;
+export const PlusIcon = ({ size = 20 }: IconProps) => <Icon path="M12 5v14M5 12h14" size={size} />;
+export const MinusIcon = () => <Icon path="M5 12h14" size={18} />;
+export const SearchIcon = () => <Icon path="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4" />;
 export const TrashIcon = () => <Icon path="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />;
-export const CalendarIcon = () => <Icon path="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" size={22} />;
-export const BoxIcon = () => <Icon path="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8" size={22} />;
-export const CartIcon = () => <Icon path="M3 4h2l2.5 12h10L20 8H6.5M9 20h.01M16 20h.01" size={22} />;
-export const UserIcon = () => <Icon path="M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8" size={22} />;
+export const CalendarIcon = ({ size = 22 }: IconProps) => <Icon path="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" size={size} />;
+export const BoxIcon = ({ size = 22 }: IconProps) => <Icon path="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8" size={size} />;
+export const CartIcon = ({ size = 22 }: IconProps) => <Icon path="M3 4h2l2.5 12h10L20 8H6.5M9 20h.01M16 20h.01" size={size} />;
+export const UserIcon = ({ size = 22 }: IconProps) => <Icon path="M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8" size={size} />;
+export const LockIcon = () => <Icon path="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" size={22} />;
+export const DownloadIcon = () => <Icon path="M12 4v11M7 11l5 5 5-5M5 20h14" size={22} />;
+export const SignOutIcon = () => <Icon path="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" size={22} />;

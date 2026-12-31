@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChecklist, parseIngredients, toShoppingRows } from './ingredients';
+import { addIngredients, buildChecklist, parseIngredients, toShoppingRows } from './ingredients';
 
 describe('parseIngredients', () => {
   it('splits by commas, trims and drops empty entries', () => {
@@ -47,5 +47,15 @@ describe('toShoppingRows', () => {
 
   it('leaves notes empty when the meal has no name yet', () => {
     expect(toShoppingRows(['sal'], '  ', '2026-11-09')[0].notes).toBe('');
+  });
+});
+
+describe('addIngredients', () => {
+  it('appends new names and ignores repeats', () => {
+    expect(addIngredients(['Plátano'], 'platano, leche, ')).toEqual(['Plátano', 'leche']);
+  });
+
+  it('leaves the list alone when nothing was typed', () => {
+    expect(addIngredients(['leche'], '  ')).toEqual(['leche']);
   });
 });

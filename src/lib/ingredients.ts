@@ -21,6 +21,12 @@ export function parseIngredients(text: string): string[] {
   return result;
 }
 
+// Appends what was typed (one name or several, comma separated), skipping ones already there.
+export function addIngredients(list: string[], text: string): string[] {
+  const seen = new Set(list.map(normalize));
+  return [...list, ...parseIngredients(text).filter((name) => !seen.has(normalize(name)))];
+}
+
 // Ingredients already pending on the list start unchecked so they are not added twice.
 export function buildChecklist(ingredients: string[], pendingNames: string[]): ChecklistItem[] {
   const pending = new Set(pendingNames.map(normalize));

@@ -1,24 +1,25 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { ConfirmDialog, FormDialog, LoadingScreen } from '@/components/Dialog';
+import { ErrorBanner } from '@/components/ErrorBanner';
+import { AddButton, FloatingAddButton } from '@/components/AddButton';
+import { MinusIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/Icons';
+import { PageFooter, TopBar } from '@/components/Shell';
 import {
-  ConfirmDialog,
-  FormDialog,
-  LoadingScreen,
+  cardClass,
+  dangerOutlineButtonClass,
   fieldClass,
+  iconButtonClass,
   labelClass,
   primaryButtonClass,
-  iconButtonClass,
   secondaryButtonClass,
-} from '@/components/Dialog';
-import { ErrorBanner } from '@/components/ErrorBanner';
-import { TrashIcon } from '@/components/Icons';
-import { formatQuantity } from '@/lib/format';
+} from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { stepQuantity } from '@/lib/inventory';
+import { UNITS } from '@/lib/units';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { type InventoryItem } from '@/types';
-
-const UNITS = ['unidades', 'kg', 'g', 'litros', 'ml', 'paquetes', 'latas'];
 
 export default function InventoryPage() {
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -36,10 +37,16 @@ export default function InventoryPage() {
     unit: 'unidades',
   });
 
+  // Stepper writes go out one at a time, so quick taps reach the server in order.
+  const writes = useRef({ queue: Promise.resolve(), pending: 0, version: 0 });
+
   // The spinner only covers the first load: background refreshes must not blank the page.
   const loadItems = useCallback(async () => {
+    const { version } = writes.current;
     try {
-      setItems(await api.inventory.list());
+      const list = await api.inventory.list();
+      // A list read while a stepper was writing would put the old quantity back.
+      if (writes.current.pending === 0 && writes.current.version === version) setItems(list);
       setLoadError(null);
     } catch (fetchError) {
       setLoadError(`No se pudo cargar el inventario: ${errorMessage(fetchError)}`);
@@ -99,8 +106,27 @@ export default function InventoryPage() {
         return;
       }
       setDeleteConfirm({ show: false, id: null, name: '' });
+      closeForm();
       loadItems();
     }
+  };
+
+  const changeQuantity = (item: InventoryItem, delta: 1 | -1) => {
+    const quantity = stepQuantity(item.quantity, delta);
+    setItems((prev) => prev.map((row) => (row.id === item.id ? { ...row, quantity } : row)));
+    const state = writes.current;
+    state.pending += 1;
+    state.version += 1;
+    state.queue = state.queue.then(async () => {
+      try {
+        await api.inventory.update(item.id, { ingredient_name: item.ingredient_name, quantity, unit: item.unit });
+        state.pending -= 1;
+      } catch (saveError) {
+        state.pending -= 1;
+        setError(`No se pudo guardar el ingrediente: ${errorMessage(saveError)}`);
+        await loadItems();
+      }
+    });
   };
 
   const openAddForm = () => {
@@ -119,83 +145,102 @@ export default function InventoryPage() {
   );
 
   if (loading) {
-    return <LoadingScreen label="Cargando inventario..." />;
+    return <LoadingScreen title="Inventario" label="Cargando inventario..." />;
   }
 
   return (
-    <div className="flex min-h-screen flex-col gap-4 p-4 lg:gap-5 lg:p-7">
+    <div className="flex min-h-dvh flex-col">
+      <TopBar title="Inventario">
+        <span className="max-lg:hidden">
+          <AddButton label="Añadir ingrediente" onClick={openAddForm} />
+        </span>
+      </TopBar>
+
       {error ? (
         <ErrorBanner message={error} onDismiss={() => setError(null)} />
       ) : (
         loadError && <ErrorBanner message={loadError} />
       )}
 
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="font-display text-[40px] font-extrabold leading-none tracking-tight lg:text-[44px]">
-          Inventario
-        </h1>
-        <button onClick={openAddForm} className={`hidden lg:block ${primaryButtonClass}`}>
-          Añadir ingrediente
-        </button>
-      </header>
+      <div className="flex flex-col gap-3 px-4 pb-4 pt-1 lg:px-7 lg:pt-4">
+        <label className="flex min-h-[50px] items-center gap-2.5 rounded-full border border-line bg-surface px-3.5 text-muted focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40 lg:max-w-[420px]">
+          <SearchIcon />
+          <input
+            id="search"
+            type="search"
+            aria-label="Buscar ingrediente"
+            placeholder="Buscar ingrediente"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
+          />
+        </label>
 
-      <div className="lg:max-w-[420px]">
-        <label htmlFor="search" className="mb-1 block text-sm font-semibold">Buscar ingrediente</label>
-        <input
-          id="search"
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className={fieldClass}
-        />
-      </div>
-
-      {!loadError && filteredItems.length === 0 && (
-        <div className="py-12 text-center">
-          <h2 className="font-display text-2xl font-extrabold">
-            {searchQuery ? 'No encontrado' : 'Inventario vacío'}
-          </h2>
-          <p className="mt-2 text-muted">
-            {searchQuery ? 'Prueba con otro nombre' : 'Añade tu primer ingrediente para empezar'}
-          </p>
-        </div>
-      )}
-
-      <div className="grid gap-x-8 lg:grid-cols-2 xl:grid-cols-3">
-        {filteredItems.map((item) => (
-          <div key={item.id} className="flex min-h-14 items-center gap-1 border-b border-line">
-            <button
-              onClick={() => handleEdit(item)}
-              className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-left hover:text-primary"
-            >
-              <span className="min-w-0 truncate font-medium">{item.ingredient_name}</span>
-              {item.quantity === 0 ? (
-                <span className="flex-none font-semibold text-danger">Agotado</span>
-              ) : (
-                <span className="flex-none font-semibold">{formatQuantity(item.quantity, item.unit)}</span>
-              )}
-            </button>
-            <button
-              onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
-              aria-label={`Eliminar ${item.ingredient_name}`}
-              className={`text-danger ${iconButtonClass}`}
-            >
-              <TrashIcon />
-            </button>
+        {!loadError && filteredItems.length === 0 && (
+          <div className="py-12 text-center">
+            <h2 className="font-display text-2xl font-bold">{searchQuery ? 'No encontrado' : 'Inventario vacío'}</h2>
+            <p className="mt-2 text-muted">
+              {searchQuery ? 'Prueba con otro nombre' : 'Añade tu primer ingrediente para empezar'}
+            </p>
           </div>
-        ))}
+        )}
+
+        {filteredItems.length > 0 && (
+          <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 xl:grid-cols-3">
+            {filteredItems.map((item) => (
+              <li key={item.id} className={`${cardClass} flex min-h-14 items-center gap-1 py-1.5 pl-3.5 pr-1`}>
+                <button
+                  type="button"
+                  onClick={() => handleEdit(item)}
+                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-left"
+                >
+                  <span className="w-full truncate font-semibold leading-tight">{item.ingredient_name}</span>
+                  {item.quantity === 0 ? (
+                    <span className="text-[13px] font-bold text-danger">Agotado</span>
+                  ) : (
+                    <span className="w-full truncate text-sm text-muted">{item.unit}</span>
+                  )}
+                </button>
+                <div className="flex flex-none items-center rounded-[14px] border border-line">
+                  <button
+                    type="button"
+                    onClick={() => changeQuantity(item, -1)}
+                    disabled={item.quantity === 0}
+                    aria-label={`Quitar uno de ${item.ingredient_name}`}
+                    className={iconButtonClass}
+                  >
+                    <MinusIcon />
+                  </button>
+                  <span className="min-w-7 text-center font-bold">{item.quantity.toLocaleString('es-ES')}</span>
+                  <button
+                    type="button"
+                    onClick={() => changeQuantity(item, 1)}
+                    aria-label={`Añadir uno a ${item.ingredient_name}`}
+                    className={iconButtonClass}
+                  >
+                    <PlusIcon size={18} />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
+                  aria-label={`Eliminar ${item.ingredient_name}`}
+                  className={`text-danger ${iconButtonClass}`}
+                >
+                  <TrashIcon />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
-      <button
-        onClick={openAddForm}
-        className={`sticky bottom-[calc(5rem_+_env(safe-area-inset-bottom))] mt-auto min-h-[52px] lg:hidden ${primaryButtonClass}`}
-      >
-        Añadir ingrediente
-      </button>
+      <FloatingAddButton label="Añadir ingrediente" onClick={openAddForm} />
 
       {showForm && (
         <FormDialog title={editingItem ? 'Editar ingrediente' : 'Añadir ingrediente'} onClose={closeForm}>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex flex-1 flex-col">
+            <div className="flex flex-col gap-4 px-4 pb-4 pt-1">
             <div>
               <label htmlFor="ingredient_name" className={labelClass}>Ingrediente</label>
               <input
@@ -237,14 +282,26 @@ export default function InventoryPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 pt-2 lg:flex-row-reverse">
-              <button type="submit" className={`min-h-[52px] lg:flex-1 ${primaryButtonClass}`}>
+              {editingItem && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirm({ show: true, id: editingItem.id, name: editingItem.ingredient_name })}
+                  className={dangerOutlineButtonClass}
+                >
+                  <TrashIcon />
+                  Eliminar ingrediente
+                </button>
+              )}
+            </div>
+
+            <PageFooter className="lg:rounded-b-3xl">
+              <button type="submit" className={primaryButtonClass}>
                 {editingItem ? 'Guardar cambios' : 'Añadir'}
               </button>
-              <button type="button" onClick={closeForm} className={`lg:flex-1 ${secondaryButtonClass}`}>
+              <button type="button" onClick={closeForm} className={secondaryButtonClass}>
                 Cancelar
               </button>
-            </div>
+            </PageFooter>
           </form>
         </FormDialog>
       )}
