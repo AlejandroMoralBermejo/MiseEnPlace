@@ -50,6 +50,8 @@ export const UsersIcon = ({ size = 22 }: IconProps) => <Icon path="M16 21a7 7 0 
 export const TasksIcon = ({ size = 22 }: IconProps) => <Icon path="M4 6l2 2 3-4M4 16l2 2 3-4M13 7h8M13 17h8" size={size} />;
 export const GiftIcon = ({ size = 22 }: IconProps) => <Icon path="M4 12v9h16v-9M2 7h20v5H2zM12 7v14M12 7c-2-4-7-3-5 0M12 7c2-4 7-3 5 0" size={size} />;
 export const EyeOffIcon = () => <Icon path="M3 3l18 18M10.6 6.2A9.5 9.5 0 0 1 22 12a13 13 0 0 1-2.6 3.4M6.5 6.6A13 13 0 0 0 2 12a9.5 9.5 0 0 0 13 4.9M9.9 9.9a3 3 0 0 0 4.2 4.2" />;
+export const PaletteIcon = () => <Icon path="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2.2-.6-1.4.2-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10M7.5 12h.01M9.5 7.8h.01M14.5 7.8h.01" size={22} />;
+export const BellIcon = () => <Icon path="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" size={22} />;
 export const LockIcon = () => <Icon path="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" size={22} />;
 export const DownloadIcon = () => <Icon path="M12 4v11M7 11l5 5 5-5M5 20h14" size={22} />;
 export const SignOutIcon = () => <Icon path="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" size={22} />;

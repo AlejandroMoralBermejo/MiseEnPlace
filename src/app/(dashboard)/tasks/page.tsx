@@ -13,6 +13,7 @@ import { formatDateKey } from '@/lib/dates';
 import { cleanName } from '@/lib/format';
 import { pendingTasks, sectionTasks } from '@/lib/tasks';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import { useNewShortcut } from '@/lib/useNewShortcut';
 import { type Member, type Task } from '@/types';
 
@@ -28,6 +29,9 @@ export default function TasksPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [tab, setTab] = useState<Tab>('mine');
+  // Desktop shows both lists at once, so the tab no longer says who a new task is for.
+  const desktop = useIsDesktop();
+  const target: Tab = desktop ? 'mine' : tab;
   const [person, setPerson] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
   // `task` is null while creating one.
@@ -67,12 +71,10 @@ export default function TasksPage() {
   // A filtered person who left the house falls back to "Todos".
   const activePerson = others.some((member) => member.id === person) ? person : null;
   const mine = tasks.filter((task) => task.assignee_id === user.id);
-  const visible =
-    tab === 'mine' ? mine : activePerson === null ? tasks : tasks.filter((task) => task.assignee_id === activePerson);
-  const sections = sectionTasks(visible, today);
+  const theirs = activePerson === null ? tasks : tasks.filter((task) => task.assignee_id === activePerson);
+  const columns: Tab[] = desktop ? ['mine', 'all'] : [tab];
 
-  const openNew = () => {
-    const assignee_id = tab === 'mine' ? user.id : activePerson;
+  const openNew = (assignee_id = target === 'mine' ? user.id : activePerson) => {
     // What was already typed in the quick field moves into the full form.
     setForm({
       task: null,
@@ -81,7 +83,7 @@ export default function TasksPage() {
     setQuickTitle('');
   };
 
-  useNewShortcut(openNew);
+  useNewShortcut(() => openNew());
 
   const openTask = (task: Task) =>
     setForm({
@@ -97,7 +99,7 @@ export default function TasksPage() {
     try {
       await api.tasks.create({
         title,
-        assignee_id: tab === 'mine' ? user.id : null,
+        assignee_id: target === 'mine' ? user.id : null,
         due_date: formatDateKey(new Date()),
         repeat: 'none',
       });
@@ -191,7 +193,7 @@ export default function TasksPage() {
         loadError && <ErrorBanner message={loadError} />
       )}
 
-      <div role="tablist" aria-label="Qué tareas ver" className="mx-4 flex flex-none border-b border-soft lg:mx-7 lg:max-w-2xl">
+      <div role="tablist" aria-label="Qué tareas ver" className="mx-4 flex flex-none border-b border-soft lg:hidden">
         {tabs.map(({ id, label }) => (
           <button
             key={id}
@@ -208,47 +210,63 @@ export default function TasksPage() {
         ))}
       </div>
 
-      <div role="tabpanel" aria-label={tab === 'mine' ? 'Mías' : 'De todos'} className="order-1 flex w-full max-w-2xl flex-col gap-2 px-4 pb-4 pt-3 lg:px-7">
-        {tab === 'all' && others.length > 0 && (
-          <div role="group" aria-label="Filtrar por persona" className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setPerson(null)} aria-pressed={activePerson === null} className={pillClass(activePerson === null)}>
-              Todos
-            </button>
-            {others.map((member) => (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => setPerson(member.id)}
-                aria-pressed={activePerson === member.id}
-                className={`max-w-full truncate ${pillClass(activePerson === member.id)}`}
-              >
-                {member.full_name}
-              </button>
-            ))}
-          </div>
-        )}
+      <div className="order-1 grid w-full grid-cols-1 items-start gap-5 px-4 pb-4 pt-3 lg:grid-cols-2 lg:px-7">
+        {columns.map((column) => {
+          const label = column === 'mine' ? 'Mías' : 'De todos';
+          const visible = column === 'mine' ? mine : theirs;
+          const sections = sectionTasks(visible, today);
+          const SectionTitle = desktop ? 'h3' : 'h2';
+          return (
+            <div key={column} role={desktop ? 'region' : 'tabpanel'} aria-label={label} className="flex min-w-0 flex-col gap-2">
+              {desktop && (
+                <div className="flex min-h-11 items-center justify-between gap-2">
+                  <h2 className="font-display text-[19px] font-bold">{tabs.find(({ id }) => id === column)?.label}</h2>
+                  {column === 'all' && <AddButton compact label="Añadir tarea para otra persona" onClick={() => openNew(activePerson)} />}
+                </div>
+              )}
+              {column === 'all' && others.length > 0 && (
+                <div role="group" aria-label="Filtrar por persona" className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setPerson(null)} aria-pressed={activePerson === null} className={pillClass(activePerson === null)}>
+                    Todos
+                  </button>
+                  {others.map((member) => (
+                    <button
+                      key={member.id}
+                      type="button"
+                      onClick={() => setPerson(member.id)}
+                      aria-pressed={activePerson === member.id}
+                      className={`max-w-full truncate ${pillClass(activePerson === member.id)}`}
+                    >
+                      {member.full_name}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-        {sections.map((section) => (
-          <section key={section.id} aria-labelledby={`tasks_${section.id}`} className="flex flex-col gap-2">
-            <h2
-              id={`tasks_${section.id}`}
-              className={`px-1 pt-1 text-[13px] font-bold uppercase tracking-wider ${
-                section.id === 'overdue' ? 'text-danger' : 'text-muted'
-              }`}
-            >
-              {section.title}
-            </h2>
-            <ul className={`${cardClass} overflow-hidden`}>
-              {section.tasks.map((task) => (
-                <TaskRow key={task.id} task={task} members={members} today={today} onToggle={toggle} onOpen={openTask} />
+              {sections.map((section) => (
+                <section key={section.id} aria-labelledby={`tasks_${column}_${section.id}`} className="flex flex-col gap-2">
+                  <SectionTitle
+                    id={`tasks_${column}_${section.id}`}
+                    className={`px-1 pt-1 text-[13px] font-bold uppercase tracking-wider ${
+                      section.id === 'overdue' ? 'text-danger' : 'text-muted'
+                    }`}
+                  >
+                    {section.title}
+                  </SectionTitle>
+                  <ul className={`${cardClass} overflow-hidden`}>
+                    {section.tasks.map((task) => (
+                      <TaskRow key={task.id} task={task} members={members} today={today} onToggle={toggle} onOpen={openTask} />
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
-          </section>
-        ))}
 
-        {sections.length === 0 && !loadError && (
-          <p className="py-10 text-center text-[15px] text-muted">Nada pendiente. Apunta una tarea abajo.</p>
-        )}
+              {sections.length === 0 && !loadError && (
+                <p className="py-10 text-center text-[15px] text-muted">Nada pendiente. Apunta una tarea.</p>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Below the list on a phone, under the tabs on desktop. */}
@@ -256,15 +274,15 @@ export default function TasksPage() {
         <form onSubmit={quickAdd} className="flex gap-2 lg:max-w-md">
           <input
             type="text"
-            aria-label={tab === 'mine' ? 'Apuntar tarea para mí' : 'Apuntar tarea'}
-            placeholder={tab === 'mine' ? 'Apuntar tarea para mí…' : 'Apuntar tarea…'}
+            aria-label={target === 'mine' ? 'Apuntar tarea para mí' : 'Apuntar tarea'}
+            placeholder={target === 'mine' ? 'Apuntar tarea para mí…' : 'Apuntar tarea…'}
             enterKeyHint="done"
             maxLength={200}
             value={quickTitle}
             onChange={(e) => setQuickTitle(e.target.value)}
             className={`${fieldClass} rounded-full!`}
           />
-          <AddButton label="Añadir con más detalles" onClick={openNew} />
+          <AddButton label="Añadir con más detalles" onClick={() => openNew()} />
         </form>
       </PageFooter>
 

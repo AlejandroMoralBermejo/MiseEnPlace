@@ -29,25 +29,6 @@ export function groupByStore(items: ShoppingItem[], stores: Store[]): StoreGroup
   return groups.filter((group) => group.items.length > 0);
 }
 
-export type SelectionState = 'none' | 'some' | 'all';
-
-export function selectionState(selected: ReadonlySet<number>, ids: number[]): SelectionState {
-  const count = ids.filter((id) => selected.has(id)).length;
-  if (count === 0) return 'none';
-  return count === ids.length ? 'all' : 'some';
-}
-
-/** Selects every id, or clears them all when they are already selected. */
-export function toggleSelection(selected: ReadonlySet<number>, ids: number[]): Set<number> {
-  const next = new Set(selected);
-  const clear = selectionState(selected, ids) === 'all';
-  for (const id of ids) {
-    if (clear) next.delete(id);
-    else next.add(id);
-  }
-  return next;
-}
-
 // Items added from a meal carry "Para: <meal>" in their notes.
 export function countForMeals(items: ShoppingItem[], mealNames: string[]): number {
   const notes = new Set(mealNames.map((name) => `Para: ${name.trim()}`));

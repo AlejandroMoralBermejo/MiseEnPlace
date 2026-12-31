@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { nextDueDate, type TaskRepeat } from '../../lib/tasks';
 import type { Db } from '../db/client';
 import { tasks, users } from '../db/schema';
@@ -46,6 +46,22 @@ export async function listTasks(db: Db, tenantId: string, today: string) {
     .where(and(eq(tasks.tenantId, tenantId), or(isNull(tasks.doneOn), eq(tasks.doneOn, today))))
     .orderBy(asc(tasks.dueDate), asc(tasks.createdAt), asc(tasks.id));
   return rows.map(toTask);
+}
+
+/** Null when the task does not exist or nobody has it. */
+export async function getAssigneeId(db: Db, tenantId: string, id: string): Promise<string | null> {
+  const [row] = await db.select({ assigneeId: tasks.assigneeId }).from(tasks).where(byId(tenantId, id));
+  return row?.assigneeId ?? null;
+}
+
+/** Across every tenant, for the daily summary: pending tasks with an assignee, due `today` or before. */
+export async function listDueAssigned(db: Db, today: string) {
+  const rows = await db
+    .select()
+    .from(tasks)
+    .where(and(isNull(tasks.doneOn), isNotNull(tasks.assigneeId), lte(tasks.dueDate, today)))
+    .orderBy(asc(tasks.dueDate), asc(tasks.createdAt), asc(tasks.id));
+  return rows.map((row) => ({ tenantId: row.tenantId, task: toTask(row) }));
 }
 
 export async function createTask(db: Db, tenantId: string, userId: string, input: TaskInput) {

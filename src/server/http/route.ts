@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getCurrentSession } from '../auth/session';
+import { getCurrentSession, renewSessionIfDue } from '../auth/session';
 import type { SessionUser } from '../auth/types';
 import { getDb, type Db } from '../db/client';
 import { AppError, notFound } from '../errors';
@@ -147,12 +147,15 @@ export function authRoute<S extends z.ZodType = z.ZodUndefined, P extends object
 ): RouteHandler<P> {
   return (request, context) =>
     respond(request, async () => {
+      if (options.enabled && !options.enabled()) throw notFound();
       assertSameOrigin(request);
       const session = await getCurrentSession();
       if (!session) throw new AppError(401, 'UNAUTHENTICATED', 'No autenticado');
       const params = (await context.params) as Params;
       if (options.id) assertId(options.id, params.id);
       const body = (options.body ? await parseBody(request, options.body) : undefined) as z.output<S>;
-      return handler({ request, db: getDb(), body, params, ...session });
+      // Before the handler, so a logout or password change that follows has the last word on the cookie.
+      await renewSessionIfDue(session);
+      return handler({ request, db: getDb(), body, params, user: session.user, sessionId: session.sessionId });
     });
 }

@@ -8,6 +8,8 @@ import { Avatar } from '@/components/Avatar';
 import { MENU_ID, useShell } from '@/components/Shell';
 import { iconButtonClass } from '@/components/ui';
 import { api } from '@/lib/api';
+import { disablePushForSignOut } from '@/lib/push';
+import { useScrollLock } from '@/lib/useScrollLock';
 
 const mainLinks = [
   { href: '/home', label: 'Inicio', Icon: HomeIcon },
@@ -47,6 +49,8 @@ function MenuBody({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
 
   const handleSignOut = async () => {
+    // Needs the session, so it goes first. It never throws.
+    await disablePushForSignOut();
     // If it fails the session is still alive, and /login sends the user straight back.
     await api.auth.logout().catch(() => {});
     router.push('/login');
@@ -106,6 +110,7 @@ export function Sidebar() {
 
 export function Drawer({ onClose }: { onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  useScrollLock();
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -116,11 +121,9 @@ export function Drawer({ onClose }: { onClose: () => void }) {
     const desktop = window.matchMedia('(min-width: 1024px)');
     document.addEventListener('keydown', onKeyDown);
     desktop.addEventListener('change', onClose);
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       desktop.removeEventListener('change', onClose);
-      document.body.style.overflow = '';
     };
   }, [onClose]);
 
@@ -132,7 +135,7 @@ export function Drawer({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label="Menú principal"
-        className="relative flex h-full w-[316px] max-w-[85vw] flex-col gap-1 overflow-y-auto bg-surface px-2.5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] pt-3"
+        className="relative flex h-full w-[316px] max-w-[85vw] flex-col gap-1 overflow-y-auto overscroll-contain bg-surface px-2.5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] pt-3"
       >
         <div className="flex min-h-[52px] items-center gap-2 pl-3.5">
           <Brand />

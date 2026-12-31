@@ -53,7 +53,7 @@ export default function PasswordPage() {
       />
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
-      <form onSubmit={handleSubmit} className="flex flex-1 flex-col lg:max-w-xl lg:flex-none">
+      <form onSubmit={handleSubmit} className="flex flex-1 flex-col md:max-w-xl lg:flex-none">
         <div className="flex flex-col gap-3.5 px-6 pb-4 pt-1 lg:px-7 lg:pt-4">
           {fields.map(({ key, label, autoComplete }) => (
             <div key={key}>
@@ -82,7 +82,7 @@ export default function PasswordPage() {
           {saved && <p role="status" className="font-semibold text-success">Contraseña cambiada</p>}
         </div>
 
-        <PageFooter className="lg:static lg:mt-0 lg:border-0 lg:px-7">
+        <PageFooter className="md:border-0 lg:static lg:mt-0 lg:border-0 lg:px-7">
           <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? 'Guardando...' : 'Cambiar contraseña'}
           </button>

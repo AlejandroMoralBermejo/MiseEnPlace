@@ -31,6 +31,8 @@ export type ShoppingPatch = Partial<
 
 export type StoreInput = Pick<Store, 'name' | 'color'>;
 export type TaskInput = Pick<Task, 'title' | 'assignee_id' | 'due_date' | 'repeat'>;
+export type PushPreferences = { notify_assigned: boolean; notify_daily: boolean };
+export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
 export type HouseMemberInput = { full_name: string; email: string; password: string };
 
 export function buildUrl(path: string, params: Record<string, string | boolean> = {}): string {
@@ -46,7 +48,7 @@ interface RequestOptions {
 }
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   { body, params, redirectOn401 = true }: RequestOptions = {},
 ): Promise<T> {
@@ -163,6 +165,20 @@ export const api = {
     create: (store: StoreInput) => request<Store>('POST', '/api/stores', { body: store }),
     update: (id: number, patch: Partial<StoreInput>) => request<Store>('PATCH', `/api/stores/${id}`, { body: patch }),
     remove: (id: number) => request<void>('DELETE', `/api/stores/${id}`),
+  },
+  // The endpoint goes in the body, never in the URL: URLs end up in access logs.
+  push: {
+    config: () => request<{ public_key: string }>('GET', '/api/push'),
+    status: (endpoint: string) =>
+      request<{ subscription: PushPreferences | null }>('POST', '/api/push/status', { body: { endpoint } }),
+    subscribe: (subscription: PushSubscriptionInput) =>
+      request<PushPreferences>('PUT', '/api/push/subscription', { body: subscription }),
+    setPreferences: (endpoint: string, patch: Partial<PushPreferences>) =>
+      request<PushPreferences>('PATCH', '/api/push/subscription', { body: { endpoint, ...patch } }),
+    // Part of signing out, which must not be derailed by a session that is already gone.
+    unsubscribe: (endpoint: string) =>
+      request<void>('DELETE', '/api/push/subscription', { body: { endpoint }, redirectOn401: false }),
+    test: () => request<{ sent: number }>('POST', '/api/push/test'),
   },
   gifts: {
     overview: () => request<GiftOverview>('GET', gift('')),

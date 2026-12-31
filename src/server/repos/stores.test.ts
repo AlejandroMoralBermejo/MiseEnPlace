@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { STORE_COLOR_VALUES } from '../../lib/stores';
 import { shoppingBulkSchema, shoppingPatchSchema, storeCreateSchema, storePatchSchema } from '../http/schemas';
 import { createTenantWithUser, createTestDb } from '../testing/db';
 import { addShoppingItems, deleteShoppingItems, listShopping, purchaseShoppingItems, updateShoppingItem } from './shopping';
@@ -39,6 +40,12 @@ describe('stores', () => {
     await expect(createStore(ctx.db, a, { ...fruit, name: 'FRUTERÍA' })).rejects.toMatchObject(taken);
     await expect(updateStore(ctx.db, a, other.id, { name: 'frutería' })).rejects.toMatchObject(taken);
     await expect(createStore(ctx.db, b, fruit)).resolves.toMatchObject(fruit);
+  });
+
+  it('saves every palette colour, so the database constraint matches the palette', async () => {
+    for (const [i, color] of STORE_COLOR_VALUES.entries()) {
+      await expect(createStore(ctx.db, a, { name: `Tienda ${i}`, color })).resolves.toMatchObject({ color });
+    }
   });
 
   it('keeps another tenant from listing, updating or deleting a store', async () => {

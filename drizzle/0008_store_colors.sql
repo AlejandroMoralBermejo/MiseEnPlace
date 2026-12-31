@@ -1,0 +1,2 @@
+ALTER TABLE "stores" DROP CONSTRAINT "stores_color_check";--> statement-breakpoint
+ALTER TABLE "stores" ADD CONSTRAINT "stores_color_check" CHECK ("stores"."color" in ('#C2470A', '#7A3FC4', '#17703F', '#0E7490', '#B0257A', '#8A6A00', '#C8102E', '#0B4FD6', '#1B2A5C', '#6D4128', '#56606E', '#1F1F1F'));

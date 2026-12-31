@@ -84,95 +84,98 @@ export default function HomePage() {
       <TopBar title={title} />
       {loadError && <ErrorBanner message={loadError} />}
 
-      <div className="flex w-full max-w-2xl flex-col gap-3.5 px-4 pb-6 pt-1 lg:px-7 lg:pt-4">
-        {data && (
-          <>
-            <section className={`${cardClass} px-4 pb-2 pt-2`}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[19px] font-bold">Hoy, {formatDayTitle(data.today).toLowerCase()}</h2>
-                <Link href="/calendar" className="flex min-h-11 flex-none items-center text-sm font-bold text-primary">
-                  Ver semana
-                </Link>
-              </div>
-              {data.meals.map((meal) => (
-                <div key={meal.id} className="flex min-h-11 items-center gap-3 py-2">
-                  <MealChip typeId={meal.meal_type_id} name={data.mealTypes.find((t) => t.id === meal.meal_type_id)?.name ?? ''} />
-                  <span className="min-w-0 flex-1 break-words font-semibold">{meal.name}</span>
-                  <span className="max-w-[30%] flex-none truncate text-sm text-muted">
-                    {memberName(data.members, meal.responsible_id)}
-                  </span>
+      {/* A dashboard from tablet width up. An odd last card takes the whole row, so there are no holes. */}
+      <div className="flex w-full flex-col gap-3.5 px-4 pb-6 pt-1 md:px-6 lg:gap-5 lg:px-7 lg:pt-4">
+        <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 lg:gap-5 md:[&>:last-child:nth-child(odd)]:col-span-2">
+          {data && (
+            <>
+              <section className={`${cardClass} px-4 pb-2 pt-2`}>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-[19px] font-bold">Hoy, {formatDayTitle(data.today).toLowerCase()}</h2>
+                  <Link href="/calendar" className="flex min-h-11 flex-none items-center text-sm font-bold text-primary">
+                    Ver semana
+                  </Link>
                 </div>
-              ))}
-              {data.meals.length === 0 && <p className="py-3 text-muted">Sin comidas para hoy</p>}
-            </section>
+                {data.meals.map((meal) => (
+                  <div key={meal.id} className="flex min-h-11 items-center gap-3 py-2">
+                    <MealChip typeId={meal.meal_type_id} name={data.mealTypes.find((t) => t.id === meal.meal_type_id)?.name ?? ''} />
+                    <span className="min-w-0 flex-1 break-words font-semibold">{meal.name}</span>
+                    <span className="max-w-[30%] flex-none truncate text-sm text-muted">
+                      {memberName(data.members, meal.responsible_id)}
+                    </span>
+                  </div>
+                ))}
+                {data.meals.length === 0 && <p className="py-3 text-muted">Sin comidas para hoy</p>}
+              </section>
 
-            <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
-              <div className="flex items-center gap-3">
-                <CartIcon size={26} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[17px] font-semibold leading-snug">
-                    {data.pending.length === 0
-                      ? 'Nada por comprar'
-                      : `${data.pending.length} ${data.pending.length === 1 ? 'artículo' : 'artículos'} por comprar`}
-                  </h2>
-                  {forToday > 0 && (
-                    <p className="text-sm text-muted">
-                      {forToday} {forToday === 1 ? 'es' : 'son'} para las comidas de hoy
-                    </p>
-                  )}
-                </div>
-              </div>
-              <Link href="/shopping" className={primaryButtonClass}>
-                Abrir la lista de la compra
-              </Link>
-            </section>
-
-            {data.low.length > 0 && (
               <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
                 <div className="flex items-center gap-3">
-                  <BoxIcon size={26} />
+                  <CartIcon size={26} />
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[17px] font-semibold leading-snug">
-                      {data.low.length === 1 ? '1 ingrediente se acaba' : `${data.low.length} ingredientes se acaban`}
+                      {data.pending.length === 0
+                        ? 'Nada por comprar'
+                        : `${data.pending.length} ${data.pending.length === 1 ? 'artículo' : 'artículos'} por comprar`}
                     </h2>
-                    <p className="break-words text-sm text-muted">
-                      {data.low.slice(0, 3).map((item) => item.ingredient_name).join(', ')}
-                      {data.low.length > 3 && ` y ${data.low.length - 3} más`}
-                    </p>
+                    {forToday > 0 && (
+                      <p className="text-sm text-muted">
+                        {forToday} {forToday === 1 ? 'es' : 'son'} para las comidas de hoy
+                      </p>
+                    )}
                   </div>
                 </div>
-                <Link href="/inventory?filter=low" className={secondaryButtonClass}>
-                  Ver lo que se acaba
+                <Link href="/shopping" className={`${primaryButtonClass} md:mt-auto md:w-full md:max-w-sm md:self-start`}>
+                  Abrir la lista de la compra
                 </Link>
               </section>
-            )}
 
-            {data.tasks.length > 0 && (
-              <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
-                <div className="flex items-center gap-3">
-                  <TasksIcon size={26} />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-[17px] font-semibold leading-snug">
-                      {data.tasks.length === 1 ? '1 tarea tuya para hoy' : `${data.tasks.length} tareas tuyas para hoy`}
-                    </h2>
-                    <p className="break-words text-sm text-muted">
-                      {data.tasks.slice(0, 2).map((task) => task.title).join(', ')}
-                      {data.tasks.length > 2 && ` y ${data.tasks.length - 2} más`}
-                    </p>
+              {data.low.length > 0 && (
+                <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
+                  <div className="flex items-center gap-3">
+                    <BoxIcon size={26} />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-[17px] font-semibold leading-snug">
+                        {data.low.length === 1 ? '1 ingrediente se acaba' : `${data.low.length} ingredientes se acaban`}
+                      </h2>
+                      <p className="break-words text-sm text-muted">
+                        {data.low.slice(0, 3).map((item) => item.ingredient_name).join(', ')}
+                        {data.low.length > 3 && ` y ${data.low.length - 3} más`}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <Link href="/tasks" className={secondaryButtonClass}>
-                  Ver mis tareas
-                </Link>
-              </section>
-            )}
-          </>
-        )}
+                  <Link href="/inventory?filter=low" className={`${secondaryButtonClass} md:mt-auto md:w-full md:max-w-sm md:self-start`}>
+                    Ver lo que se acaba
+                  </Link>
+                </section>
+              )}
 
-        <NextOccasionCard />
+              {data.tasks.length > 0 && (
+                <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
+                  <div className="flex items-center gap-3">
+                    <TasksIcon size={26} />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-[17px] font-semibold leading-snug">
+                        {data.tasks.length === 1 ? '1 tarea tuya para hoy' : `${data.tasks.length} tareas tuyas para hoy`}
+                      </h2>
+                      <p className="break-words text-sm text-muted">
+                        {data.tasks.slice(0, 2).map((task) => task.title).join(', ')}
+                        {data.tasks.length > 2 && ` y ${data.tasks.length - 2} más`}
+                      </p>
+                    </div>
+                  </div>
+                  <Link href="/tasks" className={`${secondaryButtonClass} md:mt-auto md:w-full md:max-w-sm md:self-start`}>
+                    Ver mis tareas
+                  </Link>
+                </section>
+              )}
+            </>
+          )}
+
+          <NextOccasionCard />
+        </div>
 
         <h2 className="font-display text-[19px] font-bold">Atajos</h2>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5 lg:-mt-2">
           {shortcuts.map(({ href, label, Icon }) => (
             <Link key={href} href={href} className={`${cardClass} flex flex-col gap-2.5 p-3.5 text-[15px] font-semibold leading-tight hover:bg-tint`}>
               <Icon size={24} />

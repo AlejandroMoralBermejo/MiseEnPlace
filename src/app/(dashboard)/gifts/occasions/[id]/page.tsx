@@ -86,11 +86,11 @@ export default function OccasionPage() {
       {actionError && !confirm && <ErrorBanner message={actionError} onDismiss={() => setActionError(null)} />}
 
       {occasion && (
-        <div className="flex w-full flex-col gap-3 px-4 pb-4 pt-1 lg:max-w-xl lg:px-7 lg:pt-4">
+        <div className="flex w-full flex-col gap-3 px-4 pb-4 pt-1 lg:px-7 lg:pt-4">
           <p className="break-words text-[15px] text-muted">{subtitle}</p>
 
           {occasion.surprise ? (
-            <div className={`${cardClass} flex flex-col items-center gap-3 p-6 text-center`}>
+            <div className={`${cardClass} flex flex-col items-center gap-3 p-6 text-center md:max-w-xl`}>
               <span className="text-primary">
                 <GiftIcon size={48} />
               </span>
@@ -122,33 +122,35 @@ export default function OccasionPage() {
                 </>
               )}
 
-              {occasion.people.map((person) => (
-                <Link
-                  key={person.id}
-                  href={`/gifts/occasions/${occasion.id}/${person.id}`}
-                  className={`${cardClass} flex min-h-[68px] items-center gap-3 p-3 hover:bg-tint`}
-                >
-                  <Avatar name={nameOf(person.id)} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words font-semibold leading-tight">
-                      {occasion.kind === 'secret_santa' ? `Te ha tocado ${nameOf(person.id)}` : nameOf(person.id)}
-                    </span>
-                    <span className="block text-sm text-muted">
-                      {countWishes(person.wishes)}
-                      {person.wishes > 0 && ` · ${countTaken(person.taken)}`}
-                    </span>
-                    {person.my_picks.length > 0 && (
-                      <span className="block break-words text-sm font-semibold text-primary">
-                        Tú le regalas: {person.my_picks.join(', ')}
+              <div className="flex flex-col gap-3 md:grid md:grid-cols-2">
+                {occasion.people.map((person) => (
+                  <Link
+                    key={person.id}
+                    href={`/gifts/occasions/${occasion.id}/${person.id}`}
+                    className={`${cardClass} flex min-h-[68px] items-center gap-3 p-3 hover:bg-tint`}
+                  >
+                    <Avatar name={nameOf(person.id)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words font-semibold leading-tight">
+                        {occasion.kind === 'secret_santa' ? `Te ha tocado ${nameOf(person.id)}` : nameOf(person.id)}
                       </span>
-                    )}
-                  </span>
-                  <ChevronRightIcon size={18} />
-                </Link>
-              ))}
+                      <span className="block text-sm text-muted">
+                        {countWishes(person.wishes)}
+                        {person.wishes > 0 && ` · ${countTaken(person.taken)}`}
+                      </span>
+                      {person.my_picks.length > 0 && (
+                        <span className="block break-words text-sm font-semibold text-primary">
+                          Tú le regalas: {person.my_picks.join(', ')}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRightIcon size={18} />
+                  </Link>
+                ))}
+              </div>
 
               {occasion.kind === 'secret_santa' && occasion.can_manage && (
-                <>
+                <div className="flex flex-col gap-3 md:flex-row md:[&>button]:px-10">
                   {occasion.drawn ? (
                     <>
                       <button type="button" onClick={() => setConfirm('redo')} disabled={busy} className={secondaryButtonClass}>
@@ -168,7 +170,7 @@ export default function OccasionPage() {
                       Hacer el sorteo
                     </button>
                   )}
-                </>
+                </div>
               )}
 
               <SecrecyNote>De ti no ves nada: ni quién te regala ni qué han elegido de tu lista.</SecrecyNote>

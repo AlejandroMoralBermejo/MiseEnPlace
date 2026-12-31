@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { DashboardShell } from '@/components/DashboardShell';
+import { PushRegistrar } from '@/components/PushRegistrar';
 import { getCurrentUser } from '@/server/auth/session';
 
 export default async function DashboardLayout({
@@ -10,5 +11,10 @@ export default async function DashboardLayout({
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  return <DashboardShell user={user}>{children}</DashboardShell>;
+  return (
+    <DashboardShell user={user}>
+      <PushRegistrar />
+      {children}
+    </DashboardShell>
+  );
 }

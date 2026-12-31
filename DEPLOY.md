@@ -12,6 +12,9 @@ La aplicación corre en dos contenedores: `app` (Next.js, con la API y el inicio
 | `REGISTRATION_ENABLED` | No | `false` | Solo el valor `true` activa el registro. |
 | `APP_PORT` | No | `3000` | Puerto publicado en `127.0.0.1`. |
 | `UPLOAD_DIR` | — | `/data/uploads` | Carpeta de las fotos subidas. Compose ya la define sobre el volumen `uploads`; fuera de Docker, si no se define, es `data/uploads`. |
+| `VAPID_PUBLIC_KEY` | No | — | Avisos push: clave pública. Ver [Avisos](#avisos-push). |
+| `VAPID_PRIVATE_KEY` | No | — | Avisos push: clave privada. Es un secreto. |
+| `VAPID_SUBJECT` | No | — | Avisos push: contacto para el servicio de avisos, una URL `https://` o `mailto:`, por ejemplo `https://<tu-dominio>`. |
 | `DATABASE_URL` | — | — | Conexión a PostgreSQL. Con Docker Compose se construye sola; hace falta al ejecutar la app o los scripts fuera de Compose. |
 
 Guarda las variables en el panel de tu plataforma o en un fichero `.env` junto a `docker-compose.yml` (está ignorado por Git), con permisos `600`.
@@ -30,6 +33,22 @@ Las migraciones se aplican solas cada vez que arranca `app`. Para actualizar: `g
 ### Dokploy
 
 Crea un servicio de tipo Compose que apunte al repositorio y define las variables en su panel. El panel de Dokploy usa el puerto 3000, así que pon otro en `APP_PORT` (por ejemplo `3010`). El dominio se asigna desde Dokploy al servicio `app`, puerto `3000`.
+
+## Avisos push
+
+La app instalada puede avisar de las tareas: al momento cuando otra persona te asigna una, y a las 9:00 (hora de Madrid) con un resumen de las que vencen hoy o están atrasadas. Cada persona lo activa en cada dispositivo desde «Mi cuenta». Es opcional: si falta alguna de las tres variables, la función queda desactivada.
+
+Genera un par de claves una sola vez y guárdalo junto al resto de variables:
+
+```sh
+npx web-push generate-vapid-keys
+```
+
+Define `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT=https://<tu-dominio>` y vuelve a arrancar `app`. Si cambias las claves, cada dispositivo tiene que volver a activar los avisos.
+
+- El servidor necesita salida HTTPS a `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` y `*.notify.windows.com`; no se admite ningún otro destino.
+- En iPhone y iPad solo funcionan con la app añadida a la pantalla de inicio (iOS 16.4 o posterior).
+- El resumen diario lo lanza el propio contenedor `app`: si está parado a las 9:00, se envía al arrancar, hasta las 21:00.
 
 ## Crear usuarios
 

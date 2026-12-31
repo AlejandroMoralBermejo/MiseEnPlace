@@ -5,16 +5,14 @@ import { AddButton } from '@/components/AddButton';
 import { ConfirmDialog, LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { PhotoThumb } from '@/components/PhotoThumb';
-import { BoxIcon, CartIcon, CheckIcon, CloseIcon, TrashIcon } from '@/components/Icons';
+import { BoxIcon, CartIcon, TrashIcon } from '@/components/Icons';
 import { PageFooter, TopBar } from '@/components/Shell';
 import { ItemForm } from '@/components/shopping/ItemForm';
-import { SelectionList } from '@/components/shopping/SelectionList';
 import { StoreForm } from '@/components/shopping/StoreForm';
 import { StorePill, StoreTag } from '@/components/shopping/StoreTag';
 import { StoresSheet } from '@/components/shopping/StoresSheet';
 import {
   cardClass,
-  dangerButtonClass,
   fieldClass,
   iconButtonClass,
   pillClass,
@@ -23,7 +21,7 @@ import {
 import { formatDateKey } from '@/lib/dates';
 import { cleanName, formatQuantity } from '@/lib/format';
 import { api, errorMessage } from '@/lib/api';
-import { groupByStore, newShoppingRow, toggleSelection } from '@/lib/shopping';
+import { groupByStore, newShoppingRow } from '@/lib/shopping';
 import { sortStores } from '@/lib/stores';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { useNewShortcut } from '@/lib/useNewShortcut';
@@ -70,10 +68,6 @@ export default function ShoppingPage() {
   // `store` is null while creating one.
   const [storeForm, setStoreForm] = useState<{ store: Store | null } | null>(null);
   const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
-  // Null outside selection mode.
-  const [selection, setSelection] = useState<Set<number> | null>(null);
-  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
-  const [bulkBusy, setBulkBusy] = useState(false);
 
   // The spinner only covers the first load: background refreshes must not blank the page.
   const loadItems = useCallback(async () => {
@@ -102,14 +96,9 @@ export default function ShoppingPage() {
   // A filter whose store has nothing pending any more falls back to "Todas".
   const activeFilter = filterStores.some((store) => store.id === filter) ? filter : null;
   const visibleGroups = pendingGroups.filter((group) => activeFilter === null || group.store?.id === activeFilter);
+  const visibleItems = visibleGroups.flatMap((group) => group.items);
   const storeOf = (item: ShoppingItem) => stores.find((store) => store.id === item.store_id) ?? null;
   const formStoreId = stores.some((store) => store.id === formData.store_id) ? formData.store_id : null;
-
-  const selecting = selection !== null;
-  // Items that others bought or deleted meanwhile drop out of the selection.
-  const selectedIds = pendingItems.filter((item) => selection?.has(item.id)).map((item) => item.id);
-  const selectedCount = selectedIds.length;
-  const selected = new Set(selectedIds);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,11 +193,26 @@ export default function ShoppingPage() {
     loadItems();
   };
 
+  // Optimistic: the items jump to the cart at once and come back if the request fails.
+  const putInCart = async (pending: ShoppingItem[]) => {
+    const ids = new Set(pending.map((item) => item.id));
+    const setPurchased = (purchased: boolean) =>
+      setItems((current) => current.map((item) => (ids.has(item.id) ? { ...item, purchased } : item)));
+    setPurchased(true);
+    try {
+      await api.shopping.bulk('purchase', [...ids]);
+    } catch (bulkError) {
+      setPurchased(false);
+      setError(`No se pudo actualizar: ${errorMessage(bulkError)}`);
+    }
+    loadItems();
+  };
+
   const clearPurchased = async () => {
     try {
       await api.shopping.clearPurchased();
     } catch (clearError) {
-      setError(`No se pudieron limpiar los comprados: ${errorMessage(clearError)}`);
+      setError(`No se pudieron eliminar los del carro: ${errorMessage(clearError)}`);
     }
     setClearModal(false);
     loadItems();
@@ -266,21 +270,6 @@ export default function ShoppingPage() {
     loadItems();
   };
 
-  const runBulk = async (action: 'purchase' | 'delete') => {
-    setBulkBusy(true);
-    try {
-      await api.shopping.bulk(action, selectedIds);
-      setSelection(null);
-    } catch (bulkError) {
-      // The selection stays so the action can be retried.
-      const verb = action === 'delete' ? 'eliminar' : 'actualizar';
-      setError(`No se pudo ${verb}: ${errorMessage(bulkError)}`);
-    }
-    setBulkDeleteConfirm(false);
-    await loadItems();
-    setBulkBusy(false);
-  };
-
   if (loading) {
     return <LoadingScreen title="Compras" label="Cargando lista..." />;
   }
@@ -330,9 +319,24 @@ export default function ShoppingPage() {
     );
   };
 
-  const renderBlock = (key: string | number, heading: React.ReactNode, rows: ShoppingItem[]) => (
+  // An action, not a state: whatever it ticks leaves the pending list, so it is never checked.
+  const cartAllBox = (pending: ShoppingItem[], label?: string) => (
+    <span className="flex h-11 w-11 flex-none items-center justify-center">
+      <input
+        type="checkbox"
+        checked={false}
+        onChange={() => putInCart(pending)}
+        aria-label={label}
+        className="h-6 w-6 cursor-pointer accent-primary"
+      />
+    </span>
+  );
+
+  // `cartLabel` adds the box that puts the whole block in the cart.
+  const renderBlock = (key: string | number, heading: React.ReactNode, rows: ShoppingItem[], cartLabel?: string) => (
     <div key={key} className={`${cardClass} overflow-hidden`}>
-      <div className="flex items-center gap-2 px-3 pb-1.5 pt-2.5">
+      <div className={`flex items-center pr-3 ${cartLabel ? 'gap-1 py-0.5 pl-1' : 'gap-2 pb-1.5 pl-3 pt-2.5'}`}>
+        {cartLabel && <label className="flex flex-none cursor-pointer">{cartAllBox(rows, cartLabel)}</label>}
         <h3 className="flex min-w-0">{heading}</h3>
         <span className="ml-auto text-sm text-muted">{rows.length}</span>
       </div>
@@ -341,7 +345,7 @@ export default function ShoppingPage() {
   );
 
   const sectionHeading = (title: string, count: number) => (
-    <div className="hidden items-baseline justify-between gap-2 lg:flex">
+    <div className="hidden items-baseline justify-between gap-2 md:flex">
       <h2 className="font-display text-[19px] font-bold">{title}</h2>
       <p className="text-sm text-muted">
         {count} {count === 1 ? 'artículo' : 'artículos'}
@@ -349,32 +353,21 @@ export default function ShoppingPage() {
     </div>
   );
 
+  // Keeps both columns in place from tablet width up; a phone only shows what has items.
+  const emptyColumn = (text: string) => (
+    <p className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[15px] text-muted">{text}</p>
+  );
+
   const isEmpty = items.length === 0 && !loadError;
 
   return (
     <div className="flex min-h-dvh flex-col">
       <div className="order-1">
-        {selecting ? (
-          <TopBar
-            title={`${selectedCount} ${selectedCount === 1 ? 'seleccionado' : 'seleccionados'}`}
-            leading={
-              <button type="button" onClick={() => setSelection(null)} aria-label="Salir de la selección" className={iconButtonClass}>
-                <CloseIcon />
-              </button>
-            }
-          />
-        ) : (
-          <TopBar title="Compras">
-            <button type="button" onClick={() => setShowStores(true)} className={textButtonClass}>
-              Tiendas
-            </button>
-            {pendingItems.length > 0 && (
-              <button type="button" onClick={() => setSelection(new Set())} className={textButtonClass}>
-                Seleccionar
-              </button>
-            )}
-          </TopBar>
-        )}
+        <TopBar title="Compras">
+          <button type="button" onClick={() => setShowStores(true)} className={textButtonClass}>
+            Tiendas
+          </button>
+        </TopBar>
         {error ? (
           <ErrorBanner message={error} onDismiss={() => setError(null)} />
         ) : (
@@ -382,30 +375,18 @@ export default function ShoppingPage() {
         )}
       </div>
 
-      {selecting ? (
-        <div className="order-3 w-full px-4 pb-4 pt-1 lg:max-w-xl lg:px-7">
-          {pendingItems.length === 0 ? (
-            <p className="py-6 text-center text-[15px] text-muted">No queda nada por comprar.</p>
-          ) : (
-            <SelectionList
-              groups={pendingGroups}
-              selected={selected}
-              onToggle={(ids) => setSelection(toggleSelection(selected, ids))}
-            />
-          )}
-        </div>
-      ) : isEmpty ? (
+      {isEmpty ? (
         <div className="order-2 flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center lg:order-3">
           <span className="flex h-[88px] w-[88px] items-center justify-center rounded-full bg-tint text-primary">
             <CartIcon size={40} />
           </span>
           <h2 className="font-display text-2xl font-bold">Nada por comprar</h2>
           <p className="max-w-sm text-[15px] text-muted">
-            Apunta algo abajo o añade los ingredientes de una comida desde el calendario.
+            Apunta algo o añade los ingredientes de una comida desde el calendario.
           </p>
         </div>
       ) : (
-        <div className="order-2 grid grid-cols-1 items-start gap-3 px-4 pb-4 pt-1 lg:order-3 lg:grid-cols-2 lg:gap-5 lg:px-7">
+        <div className="order-2 grid grid-cols-1 items-start gap-3 px-4 pb-4 pt-1 md:grid-cols-2 lg:order-3 lg:gap-5 lg:px-7">
           <section className="flex min-w-0 flex-col gap-3">
             {sectionHeading('Por comprar', pendingItems.length)}
             {filterStores.length > 0 && (
@@ -423,12 +404,29 @@ export default function ShoppingPage() {
                 ))}
               </div>
             )}
-            {visibleGroups.map((group) =>
-              renderBlock(group.store?.id ?? 'none', <StoreTag store={group.store} />, group.items)
+            {visibleItems.length > 1 && (
+              <label className={`${cardClass} flex min-h-[52px] cursor-pointer items-center gap-1 pl-1 pr-3 font-bold text-primary`}>
+                {cartAllBox(visibleItems)}
+                Todo al carro ({visibleItems.length})
+              </label>
             )}
+            {visibleGroups.map((group) =>
+              renderBlock(
+                group.store?.id ?? 'none',
+                <StoreTag store={group.store} />,
+                group.items,
+                group.store ? `Echar al carro todo lo de ${group.store.name}` : 'Echar al carro todo lo que está sin tienda'
+              )
+            )}
+            {pendingItems.length === 0 && !loadError && <div className="max-md:hidden">{emptyColumn('No queda nada por comprar.')}</div>}
           </section>
 
-          {purchasedItems.length > 0 && (
+          {purchasedItems.length === 0 ? (
+            <section className="hidden min-w-0 flex-col gap-3 md:flex">
+              {sectionHeading('En el carro', 0)}
+              {emptyColumn('El carro está vacío. Lo que marques aparecerá aquí.')}
+            </section>
+          ) : (
             <section className="flex min-w-0 flex-col gap-3">
               {sectionHeading('En el carro', purchasedItems.length)}
               {renderBlock(
@@ -441,7 +439,7 @@ export default function ShoppingPage() {
                 Pasar {purchasedItems.length} al inventario
               </button>
               <button type="button" onClick={() => setClearModal(true)} className="min-h-11 px-3 text-[15px] font-semibold">
-                Limpiar comprados
+                Eliminar los del carro
               </button>
             </section>
           )}
@@ -450,32 +448,19 @@ export default function ShoppingPage() {
 
       {/* Below the list on a phone, under the title on desktop. */}
       <PageFooter className="order-4 lg:static lg:order-2 lg:mt-0 lg:border-0 lg:px-7 lg:pb-3 lg:pt-3">
-        {selecting ? (
-          <div className="flex flex-col gap-2.5 lg:flex-row">
-            <button type="button" onClick={() => runBulk('purchase')} disabled={selectedCount === 0 || bulkBusy} className={primaryButtonClass}>
-              <CheckIcon />
-              Marcar {selectedCount} como {selectedCount === 1 ? 'comprado' : 'comprados'}
-            </button>
-            <button type="button" onClick={() => setBulkDeleteConfirm(true)} disabled={selectedCount === 0 || bulkBusy} className={dangerButtonClass}>
-              <TrashIcon />
-              Eliminar {selectedCount}
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleQuickAdd} className="flex gap-2 lg:w-[360px]">
-            <input
-              type="text"
-              aria-label="Apuntar artículo"
-              placeholder="Apuntar algo…"
-              enterKeyHint="done"
-              maxLength={200}
-              value={quickName}
-              onChange={(e) => setQuickName(e.target.value)}
-              className={`${fieldClass} rounded-full!`}
-            />
-            <AddButton label="Añadir con más detalles" onClick={openAddForm} />
-          </form>
-        )}
+        <form onSubmit={handleQuickAdd} className="flex gap-2 lg:w-[360px]">
+          <input
+            type="text"
+            aria-label="Apuntar artículo"
+            placeholder="Apuntar algo…"
+            enterKeyHint="done"
+            maxLength={200}
+            value={quickName}
+            onChange={(e) => setQuickName(e.target.value)}
+            className={`${fieldClass} rounded-full!`}
+          />
+          <AddButton label="Añadir con más detalles" onClick={openAddForm} />
+        </form>
       </PageFooter>
 
       {showForm && (
@@ -521,19 +506,6 @@ export default function ShoppingPage() {
         </ConfirmDialog>
       )}
 
-      {bulkDeleteConfirm && selectedCount > 0 && (
-        <ConfirmDialog
-          title={selectedCount === 1 ? '¿Eliminar 1 artículo?' : `¿Eliminar ${selectedCount} artículos?`}
-          confirmLabel="Eliminar"
-          danger
-          busy={bulkBusy}
-          onConfirm={() => runBulk('delete')}
-          onCancel={() => setBulkDeleteConfirm(false)}
-        >
-          {selectedCount === 1 ? 'Se quitará de la lista.' : 'Se quitarán de la lista.'}
-        </ConfirmDialog>
-      )}
-
       {purchaseModal && (
         <ConfirmDialog
           sheet
@@ -569,14 +541,15 @@ export default function ShoppingPage() {
 
       {clearModal && (
         <ConfirmDialog
-          title="¿Limpiar comprados?"
-          confirmLabel="Limpiar"
+          title="¿Eliminar los del carro?"
+          confirmLabel="Eliminar"
           danger
           onConfirm={clearPurchased}
           onCancel={() => setClearModal(false)}
         >
-          {purchasedItems.length === 1 ? 'Se eliminará 1 artículo' : `Se eliminarán ${purchasedItems.length} artículos`}{' '}
-          de la lista sin añadirlos al inventario.
+          {purchasedItems.length === 1
+            ? 'Se eliminará 1 artículo de la lista sin añadirlo al inventario.'
+            : `Se eliminarán ${purchasedItems.length} artículos de la lista sin añadirlos al inventario.`}
         </ConfirmDialog>
       )}
 

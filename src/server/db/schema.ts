@@ -277,3 +277,34 @@ export const giftPicks = pgTable(
   },
   (t) => [index('gift_picks_occasion_id_idx').on(t.occasionId), index('gift_picks_picker_id_idx').on(t.pickerId)]
 );
+
+/** One browser that asked for Web Push notifications (see server/push). */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** A capability URL of the browser's push service: never logged. */
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    notifyAssigned: boolean('notify_assigned').notNull().default(true),
+    notifyDaily: boolean('notify_daily').notNull().default(true),
+    createdAt: timestamptz('created_at'),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+  },
+  (t) => [index('push_subscriptions_user_id_idx').on(t.userId)]
+);
+
+/** Claims a scheduled run, so each kind is sent at most once a day. */
+export const notificationRuns = pgTable(
+  'notification_runs',
+  {
+    kind: text('kind').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.day] })]
+);
