@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'MiseEnPlace',
-    short_name: 'MiseEnPlace',
-    description: 'Planificador de comidas familiares',
+    name: 'Copelia',
+    short_name: 'Copelia',
+    description: 'La casa, organizada entre todos',
     lang: 'es',
     start_url: '/home',
     display: 'standalone',

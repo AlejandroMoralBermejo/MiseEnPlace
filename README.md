@@ -1,4 +1,4 @@
-# MiseEnPlace
+# Copelia
 
 Family meal planning calendar with inventory management.
 

@@ -38,6 +38,13 @@ docker compose exec app node scripts/create-user.mjs \
   --tenant "Casa" --email persona@ejemplo.com --name "Nombre" --role owner
 ```
 
+Desde la terminal del contenedor en el panel de Dokploy, que se abre en la raíz y no en la carpeta de la aplicación:
+
+```sh
+cd /app
+node scripts/create-user.mjs --tenant "Casa" --email persona@ejemplo.com --name "Nombre" --role owner
+```
+
 La contraseña (12 caracteres como mínimo) se pide sin mostrarse. También se puede pasar en `USER_PASSWORD`. Si el hogar (`--tenant`) no existe, se crea; si existe, el usuario se añade a él.
 
 ## Importar los datos de Supabase
