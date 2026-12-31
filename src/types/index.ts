@@ -1,7 +1,6 @@
-export interface Profile {
+export interface Member {
   id: string;
-  full_name: string | null;
-  avatar_url: string | null;
+  full_name: string;
   created_at: string;
 }
 
@@ -13,16 +12,13 @@ export interface MealType {
 export interface Meal {
   id: string;
   name: string;
-  ingredients: string[] | null;
+  ingredients: string[];
   preparation: string | null;
   date: string;
   meal_type_id: number;
   responsible_id: string | null;
   created_at: string;
   updated_at: string;
-  meal_types?: MealType;
-  profiles?: Profile;
-  responsible?: Profile;
 }
 
 export interface InventoryItem {

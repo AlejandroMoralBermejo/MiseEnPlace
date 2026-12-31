@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import {
   ConfirmDialog,
   FormDialog,
@@ -15,6 +14,8 @@ import {
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { TrashIcon } from '@/components/Icons';
 import { formatQuantity } from '@/lib/format';
+import { api, errorMessage } from '@/lib/api';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { type InventoryItem } from '@/types';
 
 const UNITS = ['unidades', 'kg', 'g', 'litros', 'ml', 'paquetes', 'latas'];
@@ -28,7 +29,6 @@ export default function InventoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const supabase = createClient();
 
   const [formData, setFormData] = useState({
     ingredient_name: '',
@@ -36,61 +36,41 @@ export default function InventoryPage() {
     unit: 'unidades',
   });
 
-  // The spinner only covers the first load: realtime refreshes must not blank the page.
+  // The spinner only covers the first load: background refreshes must not blank the page.
   const loadItems = useCallback(async () => {
-    const { data, error: fetchError } = await supabase
-      .from('inventory')
-      .select('*')
-      .order('ingredient_name');
-    if (fetchError) {
-      setLoadError(`No se pudo cargar el inventario: ${fetchError.message}`);
-    } else {
-      setItems(data);
+    try {
+      setItems(await api.inventory.list());
       setLoadError(null);
+    } catch (fetchError) {
+      setLoadError(`No se pudo cargar el inventario: ${errorMessage(fetchError)}`);
     }
     setLoading(false);
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the await
     loadItems();
   }, [loadItems]);
 
-  useEffect(() => {
-    const channel = supabase
-      .channel('inventory-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'inventory' },
-        () => { loadItems(); }
-      )
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [loadItems, supabase]);
+  useAutoRefresh(loadItems);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const { error: saveError } = editingItem
-      ? await supabase
-          .from('inventory')
-          .update({
-            ingredient_name: formData.ingredient_name,
-            quantity: formData.quantity,
-            unit: formData.unit,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', editingItem.id)
-      : await supabase.from('inventory').insert({
-          ingredient_name: formData.ingredient_name,
-          quantity: formData.quantity,
-          unit: formData.unit,
-        });
-
-    // The form stays open on failure so nothing the user typed is lost.
-    if (saveError) {
-      setError(`No se pudo guardar el ingrediente: ${saveError.message}`);
+    const fields = {
+      ingredient_name: formData.ingredient_name,
+      quantity: formData.quantity,
+      unit: formData.unit,
+    };
+    try {
+      if (editingItem) {
+        await api.inventory.update(editingItem.id, fields);
+      } else {
+        await api.inventory.create(fields);
+      }
+    } catch (saveError) {
+      // The form stays open on failure so nothing the user typed is lost.
+      setError(`No se pudo guardar el ingrediente: ${errorMessage(saveError)}`);
       return;
     }
 
@@ -112,9 +92,10 @@ export default function InventoryPage() {
 
   const confirmDelete = async () => {
     if (deleteConfirm.id) {
-      const { error: deleteError } = await supabase.from('inventory').delete().eq('id', deleteConfirm.id);
-      if (deleteError) {
-        setError(`No se pudo eliminar: ${deleteError.message}`);
+      try {
+        await api.inventory.remove(deleteConfirm.id);
+      } catch (deleteError) {
+        setError(`No se pudo eliminar: ${errorMessage(deleteError)}`);
         return;
       }
       setDeleteConfirm({ show: false, id: null, name: '' });

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import {
   ConfirmDialog,
   FormDialog,
@@ -16,8 +15,9 @@ import { ErrorBanner } from '@/components/ErrorBanner';
 import { TrashIcon } from '@/components/Icons';
 import { formatDateKey } from '@/lib/dates';
 import { formatQuantity } from '@/lib/format';
-import { planPurchase } from '@/lib/purchase';
-import { type InventoryItem, type ShoppingItem } from '@/types';
+import { api, errorMessage } from '@/lib/api';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
+import { type ShoppingItem } from '@/types';
 
 const UNITS = ['unidades', 'kg', 'g', 'litros', 'ml', 'paquetes', 'latas'];
 
@@ -33,7 +33,6 @@ export default function ShoppingPage() {
   const [clearModal, setClearModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const supabase = createClient();
 
   const [formData, setFormData] = useState({
     ingredient_name: '',
@@ -43,38 +42,23 @@ export default function ShoppingPage() {
     notes: '',
   });
 
-  // The spinner only covers the first load: realtime refreshes must not blank the page.
+  // The spinner only covers the first load: background refreshes must not blank the page.
   const loadItems = useCallback(async () => {
-    const { data, error: fetchError } = await supabase
-      .from('shopping_list')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (fetchError) {
-      setLoadError(`No se pudo cargar la lista: ${fetchError.message}`);
-    } else {
-      setItems(data);
+    try {
+      setItems(await api.shopping.list());
       setLoadError(null);
+    } catch (fetchError) {
+      setLoadError(`No se pudo cargar la lista: ${errorMessage(fetchError)}`);
     }
     setLoading(false);
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the await
     loadItems();
   }, [loadItems]);
 
-  useEffect(() => {
-    const channel = supabase
-      .channel('shopping-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'shopping_list' },
-        () => { loadItems(); }
-      )
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [loadItems, supabase]);
+  useAutoRefresh(loadItems);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,17 +70,15 @@ export default function ShoppingPage() {
       store: formData.store,
       notes: formData.notes,
     };
-    const { error: saveError } = editingItem
-      ? await supabase.from('shopping_list').update(fields).eq('id', editingItem.id)
-      : await supabase.from('shopping_list').insert({
-          ...fields,
-          purchased: false,
-          date: formatDateKey(new Date()),
-        });
-
-    // The form stays open on failure so nothing the user typed is lost.
-    if (saveError) {
-      setError(`No se pudo guardar el item: ${saveError.message}`);
+    try {
+      if (editingItem) {
+        await api.shopping.update(editingItem.id, fields);
+      } else {
+        await api.shopping.add([{ ...fields, date: formatDateKey(new Date()) }]);
+      }
+    } catch (saveError) {
+      // The form stays open on failure so nothing the user typed is lost.
+      setError(`No se pudo guardar el item: ${errorMessage(saveError)}`);
       return;
     }
 
@@ -120,9 +102,10 @@ export default function ShoppingPage() {
 
   const confirmDelete = async () => {
     if (deleteConfirm.id) {
-      const { error: deleteError } = await supabase.from('shopping_list').delete().eq('id', deleteConfirm.id);
-      if (deleteError) {
-        setError(`No se pudo eliminar: ${deleteError.message}`);
+      try {
+        await api.shopping.remove(deleteConfirm.id);
+      } catch (deleteError) {
+        setError(`No se pudo eliminar: ${errorMessage(deleteError)}`);
         return;
       }
       setDeleteConfirm({ show: false, id: null, name: '' });
@@ -131,74 +114,34 @@ export default function ShoppingPage() {
   };
 
   const togglePurchased = async (item: ShoppingItem) => {
-    const { error: toggleError } = await supabase
-      .from('shopping_list')
-      .update({ purchased: !item.purchased })
-      .eq('id', item.id);
-    if (toggleError) setError(`No se pudo actualizar: ${toggleError.message}`);
+    try {
+      await api.shopping.update(item.id, { purchased: !item.purchased });
+    } catch (toggleError) {
+      setError(`No se pudo actualizar: ${errorMessage(toggleError)}`);
+    }
     loadItems();
   };
 
   const clearPurchased = async () => {
-    const { error: clearError } = await supabase.from('shopping_list').delete().eq('purchased', true);
-    if (clearError) setError(`No se pudieron limpiar los comprados: ${clearError.message}`);
+    try {
+      await api.shopping.clearPurchased();
+    } catch (clearError) {
+      setError(`No se pudieron limpiar los comprados: ${errorMessage(clearError)}`);
+    }
     setClearModal(false);
     loadItems();
   };
 
   const executePurchase = async () => {
-    const purchasedItems = items.filter((item) => item.purchased);
-    if (purchasedItems.length === 0) return;
     setPurchaseLoading(true);
-
-    const { data: inventoryData, error: inventoryError } = await supabase.from('inventory').select('*');
-    if (inventoryError) {
-      setError(`No se pudo leer el inventario: ${inventoryError.message}`);
-      setPurchaseLoading(false);
-      return;
+    try {
+      const { count } = await api.shopping.purchase();
+      if (count > 0) setSuccessModal({ show: true, count });
+    } catch (purchaseError) {
+      setError(`No se pudo pasar al inventario: ${errorMessage(purchaseError)}`);
     }
-
-    const inventory: InventoryItem[] = inventoryData;
-    const failed: string[] = [];
-
-    // Not atomic: a list item is removed only after its stock is written, so a failure never
-    // loses a purchase. If only the removal fails, retrying would count that item twice.
-    for (const item of purchasedItems) {
-      const action = planPurchase(item, inventory);
-      let stockError;
-
-      if (action.kind === 'update') {
-        ({ error: stockError } = await supabase
-          .from('inventory')
-          .update({ quantity: action.quantity, updated_at: new Date().toISOString() })
-          .eq('id', action.id));
-        if (!stockError) {
-          const row = inventory.find((r) => r.id === action.id);
-          if (row) row.quantity = action.quantity;
-        }
-      } else {
-        const { data: inserted, error: insertError } = await supabase
-          .from('inventory')
-          .insert({ ingredient_name: action.ingredient_name, quantity: action.quantity, unit: action.unit })
-          .select()
-          .single();
-        stockError = insertError;
-        if (inserted) inventory.push(inserted);
-      }
-
-      const { error: removeError } = stockError
-        ? { error: stockError }
-        : await supabase.from('shopping_list').delete().eq('id', item.id);
-      if (removeError) failed.push(item.ingredient_name);
-    }
-
-    const count = purchasedItems.length - failed.length;
     setPurchaseLoading(false);
     setPurchaseModal(false);
-    if (failed.length > 0) {
-      setError(`No se pudieron procesar: ${failed.join(', ')}. Siguen en la lista.`);
-    }
-    if (count > 0) setSuccessModal({ show: true, count });
     loadItems();
   };
 

@@ -40,7 +40,6 @@ describe('toShoppingRows', () => {
         unit: 'unidades',
         store: 'Supermercado',
         notes: 'Para: Pollo al curry',
-        purchased: false,
         date: '2026-11-09',
       },
     ]);

@@ -1,0 +1,76 @@
+import { z } from 'zod';
+
+// Postgres rejects NUL characters in text.
+const clean = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((value) => !value.includes('\0'));
+
+const name = z.string().trim().pipe(clean(200).min(1));
+const unit = name;
+const longText = clean(5000);
+const quantity = z.number().min(0).max(1_000_000);
+
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const time = Date.parse(`${value}T00:00:00Z`);
+    // Rejects rolled-over days such as 2026-02-30; Postgres has no year zero.
+    return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value) && !value.startsWith('0000');
+  });
+
+const newPassword = z
+  .string()
+  .min(12, 'La contraseña debe tener al menos 12 caracteres')
+  .max(200, 'La contraseña es demasiado larga');
+
+export const loginSchema = z.object({ email: clean(254), password: z.string().max(200) });
+
+export const registerSchema = z.object({
+  tenant_name: name,
+  full_name: name,
+  email: z.string().trim().max(254).pipe(z.email('El correo no es válido')),
+  password: newPassword,
+});
+
+export const accountSchema = z.object({ full_name: name });
+
+export const passwordSchema = z.object({ current_password: z.string().max(200), new_password: newPassword });
+
+export const mealSchema = z.object({
+  name,
+  ingredients: z
+    .array(z.string().trim().pipe(clean(200)))
+    .max(100)
+    .transform((list) => list.filter(Boolean)),
+  preparation: longText.nullable(),
+  date: isoDate,
+  meal_type_id: z.number().int().min(1).max(2_147_483_647),
+  responsible_id: z.guid().nullable(),
+});
+
+export const mealRangeSchema = z.object({ from: isoDate, to: isoDate });
+
+export const inventorySchema = z.object({ ingredient_name: name, quantity, unit });
+
+const shoppingFields = {
+  ingredient_name: name,
+  quantity,
+  unit,
+  store: z.string().trim().pipe(clean(200)),
+  notes: longText,
+};
+
+export const shoppingCreateSchema = z.object({
+  items: z
+    .array(z.object({ ...shoppingFields, date: isoDate.nullable() }))
+    .min(1)
+    .max(100),
+});
+
+export const shoppingPatchSchema = z
+  .object({ ...shoppingFields, purchased: z.boolean() })
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, 'No hay nada que cambiar');

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import {
   ConfirmDialog,
   FormDialog,
@@ -23,8 +22,10 @@ import {
   shiftMonth,
   type ViewMode,
 } from '@/lib/dates';
+import { api, errorMessage } from '@/lib/api';
 import { buildChecklist, parseIngredients, toShoppingRows, type ChecklistItem } from '@/lib/ingredients';
-import { type Meal, type MealType, type Profile } from '@/types';
+import { type Meal, type MealType, type Member } from '@/types';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 
 const MEAL_TYPE_COLORS: Record<number, string> = {
   1: 'bg-meal-1',
@@ -51,7 +52,7 @@ function mealColor(meal: Meal): string {
 export default function CalendarPage() {
   const [meals, setMeals] = useState<Meal[]>([]);
   const [mealTypes, setMealTypes] = useState<MealType[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   // Also the selected day on mobile, so moving between weeks or months keeps a day in view.
@@ -67,7 +68,6 @@ export default function CalendarPage() {
   const [checklistBusy, setChecklistBusy] = useState(false);
   const [checklistError, setChecklistError] = useState<string | null>(null);
   const [shoppingNotice, setShoppingNotice] = useState<{ text: string; isError: boolean } | null>(null);
-  const supabase = createClient();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -80,49 +80,30 @@ export default function CalendarPage() {
 
   const { start, end } = getVisibleRange(currentDate, viewMode);
 
-  // The spinner only covers the first load: realtime refreshes must not blank the page.
+  // The spinner only covers the first load: background refreshes must not blank the page.
   const loadData = useCallback(async () => {
-    const [mealsRes, mealTypesRes, profilesRes] = await Promise.all([
-      supabase
-        .from('meals')
-        .select('*, meal_types(*), profiles(*)')
-        .gte('date', start)
-        .lte('date', end)
-        .order('date')
-        .order('meal_type_id'),
-      supabase.from('meal_types').select('*').order('id'),
-      supabase.from('profiles').select('*'),
-    ]);
-
-    const fetchError = mealsRes.error || mealTypesRes.error || profilesRes.error;
-    if (fetchError) {
-      setLoadError(`No se pudo cargar el calendario: ${fetchError.message}`);
-    } else {
-      setMeals(mealsRes.data);
-      setMealTypes(mealTypesRes.data);
-      setProfiles(profilesRes.data);
+    try {
+      const [mealList, mealTypeList, memberList] = await Promise.all([
+        api.meals.list(start, end),
+        api.mealTypes.list(),
+        api.members.list(),
+      ]);
+      setMeals(mealList);
+      setMealTypes(mealTypeList);
+      setMembers(memberList);
       setLoadError(null);
+    } catch (fetchError) {
+      setLoadError(`No se pudo cargar el calendario: ${errorMessage(fetchError)}`);
     }
     setLoading(false);
-  }, [start, end, supabase]);
+  }, [start, end]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the await
     loadData();
   }, [loadData]);
 
-  useEffect(() => {
-    const channel = supabase
-      .channel('meals-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'meals' },
-        () => { loadData(); }
-      )
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [loadData, supabase]);
+  useAutoRefresh(loadData);
 
   const getAllMealsForDay = (date: Date): Meal[] => {
     const dateStr = formatDateKey(date);
@@ -130,10 +111,10 @@ export default function CalendarPage() {
   };
 
   const getMealTypeName = (meal: Meal): string =>
-    meal.meal_types?.name || mealTypes.find((type) => type.id === meal.meal_type_id)?.name || '';
+    mealTypes.find((type) => type.id === meal.meal_type_id)?.name || '';
 
   const getResponsibleName = (meal: Meal): string =>
-    profiles.find((profile) => profile.id === meal.responsible_id)?.full_name || 'Sin asignar';
+    members.find((member) => member.id === meal.responsible_id)?.full_name || 'Sin asignar';
 
   const toggleDayExpand = (dateKey: string) => {
     setExpandedDays((prev) => {
@@ -182,17 +163,14 @@ export default function CalendarPage() {
   const openShoppingChecklist = async () => {
     setShoppingNotice(null);
     setChecklistError(null);
-    const { data, error: fetchError } = await supabase
-      .from('shopping_list')
-      .select('ingredient_name')
-      .eq('purchased', false);
-    if (fetchError) {
+    try {
+      const pendingItems = await api.shopping.list(false);
+      const pending = pendingItems.map((item) => item.ingredient_name);
+      setChecklist(buildChecklist(parseIngredients(formData.ingredients), pending));
+    } catch (fetchError) {
       // Shown next to the button: the page banner sits behind the full-screen form on a phone.
-      setShoppingNotice({ text: `No se pudo leer la lista de la compra: ${fetchError.message}`, isError: true });
-      return;
+      setShoppingNotice({ text: `No se pudo leer la lista de la compra: ${errorMessage(fetchError)}`, isError: true });
     }
-    const pending = data.map((row: { ingredient_name: string }) => row.ingredient_name);
-    setChecklist(buildChecklist(parseIngredients(formData.ingredients), pending));
   };
 
   const toggleChecklistItem = (index: number) => {
@@ -209,14 +187,14 @@ export default function CalendarPage() {
       return;
     }
     setChecklistBusy(true);
-    const { error: insertError } = await supabase
-      .from('shopping_list')
-      .insert(toShoppingRows(names, formData.name, formatDateKey(new Date())));
-    setChecklistBusy(false);
-    // The checklist stays open on failure so the selection is not lost.
-    if (insertError) {
-      setChecklistError(`No se pudo añadir a la compra: ${insertError.message}`);
+    try {
+      await api.shopping.add(toShoppingRows(names, formData.name, formatDateKey(new Date())));
+    } catch (insertError) {
+      // The checklist stays open on failure so the selection is not lost.
+      setChecklistError(`No se pudo añadir a la compra: ${errorMessage(insertError)}`);
       return;
+    } finally {
+      setChecklistBusy(false);
     }
     setChecklist(null);
     setShoppingNotice({
@@ -240,13 +218,15 @@ export default function CalendarPage() {
       meal_type_id: formData.meal_type_id,
       responsible_id: formData.responsible_id || null,
     };
-    const { error: saveError } = mealToEdit
-      ? await supabase.from('meals').update(meal).eq('id', mealToEdit.id)
-      : await supabase.from('meals').insert(meal);
-
-    // The form stays open on failure so nothing the user typed is lost.
-    if (saveError) {
-      setError(`No se pudo guardar la comida: ${saveError.message}`);
+    try {
+      if (mealToEdit) {
+        await api.meals.update(mealToEdit.id, meal);
+      } else {
+        await api.meals.create(meal);
+      }
+    } catch (saveError) {
+      // The form stays open on failure so nothing the user typed is lost.
+      setError(`No se pudo guardar la comida: ${errorMessage(saveError)}`);
       return;
     }
 
@@ -260,17 +240,11 @@ export default function CalendarPage() {
     if (!deleteConfirm.id) return;
     const idToDelete = deleteConfirm.id;
     setDeleteError(null);
-    const { error, count } = await supabase
-      .from('meals')
-      .delete({ count: 'exact' })
-      .eq('id', idToDelete);
-    if (error) {
+    try {
+      await api.meals.remove(idToDelete);
+    } catch (error) {
       console.error('Error al eliminar comida:', error);
-      setDeleteError(`No se pudo eliminar: ${error.message}`);
-      return;
-    }
-    if (count === 0) {
-      setDeleteError('No se eliminó ninguna fila. Probablemente sea una política RLS de Supabase bloqueando el DELETE.');
+      setDeleteError(`No se pudo eliminar: ${errorMessage(error)}`);
       return;
     }
     setMeals((prev) => prev.filter((m) => m.id !== idToDelete));
@@ -650,8 +624,8 @@ export default function CalendarPage() {
                   className={fieldClass}
                 >
                   <option value="">Sin asignar</option>
-                  {profiles.map((profile) => (
-                    <option key={profile.id} value={profile.id}>{profile.full_name}</option>
+                  {members.map((member) => (
+                    <option key={member.id} value={member.id}>{member.full_name}</option>
                   ))}
                 </select>
               </div>

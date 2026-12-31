@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 import {
   LoadingScreen,
   fieldClass,
@@ -13,9 +12,9 @@ import {
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { cleanName } from '@/lib/format';
 import { promptInstall, useInstallMode } from '@/lib/useInstallPrompt';
+import { api, errorMessage } from '@/lib/api';
 
 export default function AccountPage() {
-  const [userId, setUserId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -23,56 +22,50 @@ export default function AccountPage() {
   const [error, setError] = useState<string | null>(null);
   const installMode = useInstallMode();
   const router = useRouter();
-  const supabase = createClient();
 
   useEffect(() => {
     const loadProfile = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data: profile, error: fetchError } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .maybeSingle();
-      if (fetchError) setError(`No se pudo cargar tu nombre: ${fetchError.message}`);
-      setUserId(user.id);
-      setName(profile?.full_name || user.user_metadata?.full_name || '');
+      try {
+        const { user } = await api.auth.me();
+        setName(user.full_name);
+      } catch (fetchError) {
+        setError(`No se pudo cargar tu nombre: ${errorMessage(fetchError)}`);
+      }
       setLoading(false);
     };
     loadProfile();
-  }, [supabase]);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullName = cleanName(name);
-    if (!userId || !fullName) return;
+    if (!fullName) return;
     setSaving(true);
     setSaved(false);
     setError(null);
 
-    // RLS reports a blocked update as zero rows, not as an error.
-    const { data: rows, error: profileError } = await supabase
-      .from('profiles')
-      .update({ full_name: fullName })
-      .eq('id', userId)
-      .select('id');
-    if (profileError || !rows?.length) {
-      setError(`No se pudo guardar el nombre${profileError ? `: ${profileError.message}` : '. Falta permiso en la base de datos.'}`);
+    try {
+      await api.account.update(fullName);
+    } catch (saveError) {
+      setError(`No se pudo guardar el nombre: ${errorMessage(saveError)}`);
       setSaving(false);
       return;
     }
 
-    // Keeps the name in the session, which the sidebar reads, in step with the profile.
-    const { error: sessionError } = await supabase.auth.updateUser({ data: { full_name: fullName } });
-    if (sessionError) setError(`Nombre guardado, pero no se pudo actualizar la sesión: ${sessionError.message}`);
-
     setName(fullName);
-    setSaved(!sessionError);
+    setSaved(true);
     setSaving(false);
+    // Re-renders the server layout so the sidebar shows the new name.
+    router.refresh();
   };
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    try {
+      await api.auth.logout();
+    } catch (signOutError) {
+      setError(`No se pudo cerrar sesión: ${errorMessage(signOutError)}`);
+      return;
+    }
     router.push('/login');
     router.refresh();
   };

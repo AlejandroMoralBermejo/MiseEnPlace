@@ -1,0 +1,110 @@
+import type { SessionUser } from '@/server/auth/types';
+import { type InventoryItem, type Meal, type MealType, type Member, type ShoppingItem } from '@/types';
+
+const NETWORK_ERROR = 'No se pudo conectar con el servidor. Revisa tu conexión.';
+const RESPONSE_ERROR = 'El servidor no respondió correctamente. Inténtalo de nuevo.';
+
+export class ApiError extends Error {
+  // Status 0 means the request never got an answer.
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : RESPONSE_ERROR);
+
+export type MealInput = Pick<Meal, 'name' | 'ingredients' | 'preparation' | 'date' | 'meal_type_id' | 'responsible_id'>;
+export type InventoryInput = Pick<InventoryItem, 'ingredient_name' | 'quantity' | 'unit'>;
+export type ShoppingInput = Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store' | 'notes' | 'date'>;
+export type ShoppingPatch = Partial<
+  Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store' | 'notes' | 'purchased'>
+>;
+
+export function buildUrl(path: string, params: Record<string, string | boolean> = {}): string {
+  const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString();
+  return query ? `${path}?${query}` : path;
+}
+
+interface RequestOptions {
+  body?: unknown;
+  params?: Record<string, string | boolean>;
+  // Off for the login call, where 401 means wrong credentials and not a lost session.
+  redirectOn401?: boolean;
+}
+
+async function request<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  { body, params, redirectOn401 = true }: RequestOptions = {},
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, params), {
+      method,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...(body !== undefined && {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR);
+  }
+
+  // A full page load on purpose: it drops whatever the dead session left on screen.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  if (response.status === 401 && redirectOn401) window.location.assign('/login');
+  if (response.status === 204) return undefined as T;
+
+  const data = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new ApiError(response.status, typeof data?.error === 'string' ? data.error : RESPONSE_ERROR);
+  }
+  if (data === undefined) throw new ApiError(response.status, RESPONSE_ERROR);
+  return data as T;
+}
+
+export const api = {
+  auth: {
+    login: (email: string, password: string) =>
+      request<{ user: SessionUser }>('POST', '/api/auth/login', { body: { email, password }, redirectOn401: false }),
+    logout: () => request<void>('POST', '/api/auth/logout'),
+    me: () => request<{ user: SessionUser }>('GET', '/api/auth/me'),
+  },
+  account: {
+    update: (full_name: string) => request<{ user: SessionUser }>('PATCH', '/api/account', { body: { full_name } }),
+  },
+  members: {
+    list: () => request<Member[]>('GET', '/api/members'),
+  },
+  mealTypes: {
+    list: () => request<MealType[]>('GET', '/api/meal-types'),
+  },
+  meals: {
+    list: (from: string, to: string) => request<Meal[]>('GET', '/api/meals', { params: { from, to } }),
+    create: (meal: MealInput) => request<Meal>('POST', '/api/meals', { body: meal }),
+    update: (id: string, meal: MealInput) => request<Meal>('PATCH', `/api/meals/${encodeURIComponent(id)}`, { body: meal }),
+    remove: (id: string) => request<void>('DELETE', `/api/meals/${encodeURIComponent(id)}`),
+  },
+  inventory: {
+    list: () => request<InventoryItem[]>('GET', '/api/inventory'),
+    create: (item: InventoryInput) => request<InventoryItem>('POST', '/api/inventory', { body: item }),
+    update: (id: number, item: InventoryInput) => request<InventoryItem>('PATCH', `/api/inventory/${id}`, { body: item }),
+    remove: (id: number) => request<void>('DELETE', `/api/inventory/${id}`),
+  },
+  shopping: {
+    list: (purchased?: boolean) =>
+      request<ShoppingItem[]>('GET', '/api/shopping', { params: purchased === undefined ? {} : { purchased } }),
+    add: (items: ShoppingInput[]) => request<ShoppingItem[]>('POST', '/api/shopping', { body: { items } }),
+    update: (id: number, patch: ShoppingPatch) => request<ShoppingItem>('PATCH', `/api/shopping/${id}`, { body: patch }),
+    remove: (id: number) => request<void>('DELETE', `/api/shopping/${id}`),
+    clearPurchased: () => request<{ deleted: number }>('DELETE', '/api/shopping', { params: { purchased: true } }),
+    // Moves every purchased item into the inventory in one server-side transaction.
+    purchase: () => request<{ count: number }>('POST', '/api/shopping/purchase'),
+  },
+};

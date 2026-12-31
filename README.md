@@ -3,9 +3,10 @@
 Family meal planning calendar with inventory management.
 
 ## Stack
-- **Frontend**: Next.js + Tailwind CSS + Vercel
-- **Backend**: Supabase (Auth + PostgreSQL)
-- **Deploy**: Vercel (frontend)
+- **App**: Next.js (App Router) + React + Tailwind CSS
+- **API and auth**: Next.js route handlers with its own sessions, multi-tenant
+- **Database**: PostgreSQL + Drizzle ORM
+- **Deploy**: Docker Compose on your own server
 
 ## Concept
 A shared family calendar for planning meals, assigning responsibilities, and managing home inventory.
@@ -18,11 +19,4 @@ A shared family calendar for planning meals, assigning responsibilities, and man
 
 ## Getting Started
 
-1. Clone the repository
-2. Copy `.env.example` to `.env.local` and fill in your Supabase credentials
-3. Run `npm install`
-4. Run `npm run dev`
-
-## Database Setup
-
-Run the SQL in `supabase-schema.sql` in your Supabase SQL Editor to create the required tables.
+See [DEPLOY.md](DEPLOY.md) for environment variables, deployment, users and local development.
