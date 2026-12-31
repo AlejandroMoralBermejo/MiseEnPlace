@@ -14,12 +14,12 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "MiseEnPlace - Planificador de comidas familiares",
-  description: "Organiza las comidas de tu familia, gestiona el inventario y crea listas de compras.",
-  applicationName: "MiseEnPlace",
+  title: "Copelia - La casa, organizada entre todos",
+  description: "Comidas, compra, inventario, tareas y regalos de casa en un solo sitio.",
+  applicationName: "Copelia",
   appleWebApp: {
     capable: true,
-    title: "MiseEnPlace",
+    title: "Copelia",
     statusBarStyle: "default",
   },
 };

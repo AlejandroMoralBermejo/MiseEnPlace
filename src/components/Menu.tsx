@@ -87,7 +87,7 @@ function Brand() {
   return (
     <p className="flex min-w-0 flex-1 items-center gap-2.5 font-display text-[21px] font-bold">
       <Logo size={28} />
-      MiseEnPlace
+      Copelia
     </p>
   );
 }

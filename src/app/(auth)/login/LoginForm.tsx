@@ -53,8 +53,8 @@ export function LoginForm() {
       <main className="flex w-full max-w-[380px] flex-col gap-3.5 self-start lg:self-center">
         <div className="flex flex-col items-center gap-2.5 pb-5 text-center">
           <Logo size={64} />
-          <h1 className="font-display text-[34px] font-bold leading-tight">MiseEnPlace</h1>
-          <p className="text-muted">La cocina de casa, organizada.</p>
+          <h1 className="font-display text-[34px] font-bold leading-tight">Copelia</h1>
+          <p className="text-muted">La casa, organizada entre todos.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
