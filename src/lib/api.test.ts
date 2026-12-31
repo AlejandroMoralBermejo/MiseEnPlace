@@ -35,7 +35,7 @@ describe('buildUrl', () => {
 describe('requests', () => {
   it('sends a same-origin, uncached JSON request and returns the body', async () => {
     fetchMock.mockResolvedValue(json(201, [{ id: 1 }]));
-    const item = { ingredient_name: 'sal', quantity: 1, unit: 'kg', store: '', notes: '', date: null };
+    const item = { ingredient_name: 'sal', quantity: 1, unit: 'kg', store_id: null, notes: '', date: null };
 
     await expect(api.shopping.add([item])).resolves.toEqual([{ id: 1 }]);
     expect(fetchMock).toHaveBeenCalledWith('/api/shopping', {

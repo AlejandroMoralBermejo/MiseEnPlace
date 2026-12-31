@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STORE_COLOR_VALUES } from '../../lib/stores';
 
 // Postgres rejects NUL characters in text.
 const clean = (max: number) =>
@@ -55,11 +56,35 @@ export const mealRangeSchema = z.object({ from: isoDate, to: isoDate });
 
 export const inventorySchema = z.object({ ingredient_name: name, quantity, unit });
 
+const serialId = z.number().int().min(1).max(2_147_483_647);
+
+const storeFields = {
+  name,
+  color: z.enum(STORE_COLOR_VALUES, 'Color no válido'),
+};
+
+export const storeCreateSchema = z.object(storeFields);
+
+export const storePatchSchema = z
+  .object(storeFields)
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, 'No hay nada que cambiar');
+
+export const MAX_BULK_IDS = 500;
+
+export const shoppingBulkSchema = z.object({
+  action: z.enum(['purchase', 'delete']),
+  ids: z
+    .array(serialId)
+    .min(1, 'No hay nada seleccionado')
+    .max(MAX_BULK_IDS, `Como máximo ${MAX_BULK_IDS} artículos a la vez`),
+});
+
 const shoppingFields = {
   ingredient_name: name,
   quantity,
   unit,
-  store: z.string().trim().pipe(clean(200)),
+  store_id: serialId.nullable(),
   notes: longText,
 };
 

@@ -42,7 +42,7 @@ export function toShoppingRows(names: string[], mealName: string, date: string) 
     ingredient_name,
     quantity: 1,
     unit: 'unidades',
-    store: 'Supermercado',
+    store_id: null,
     notes: meal ? `Para: ${meal}` : '',
     date,
   }));

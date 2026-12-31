@@ -34,7 +34,8 @@ export interface ShoppingItem {
   ingredient_name: string;
   quantity: number;
   unit: string;
-  store: string;
+  /** Null means no store. */
+  store_id: number | null;
   notes: string;
   purchased: boolean;
   date: string | null;
@@ -45,7 +46,7 @@ export interface ShoppingFormData {
   ingredient_name: string;
   quantity: number;
   unit: string;
-  store: string;
+  store_id: number | null;
   notes: string;
 }
 
@@ -62,4 +63,10 @@ export interface InventoryFormData {
   ingredient_name: string;
   quantity: number;
   unit: string;
+}
+
+export interface Store {
+  id: number;
+  name: string;
+  color: string;
 }

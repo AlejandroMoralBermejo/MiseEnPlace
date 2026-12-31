@@ -1,5 +1,5 @@
 import type { SessionUser } from '@/server/auth/types';
-import { type InventoryItem, type Meal, type MealType, type Member, type ShoppingItem } from '@/types';
+import { type InventoryItem, type Meal, type MealType, type Member, type ShoppingItem, type Store } from '@/types';
 
 const NETWORK_ERROR = 'No se pudo conectar con el servidor. Revisa tu conexión.';
 const RESPONSE_ERROR = 'El servidor no respondió correctamente. Inténtalo de nuevo.';
@@ -19,10 +19,12 @@ export const errorMessage = (error: unknown): string => (error instanceof Error 
 
 export type MealInput = Pick<Meal, 'name' | 'ingredients' | 'preparation' | 'date' | 'meal_type_id' | 'responsible_id'>;
 export type InventoryInput = Pick<InventoryItem, 'ingredient_name' | 'quantity' | 'unit'>;
-export type ShoppingInput = Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store' | 'notes' | 'date'>;
+export type ShoppingInput = Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'date'>;
 export type ShoppingPatch = Partial<
-  Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store' | 'notes' | 'purchased'>
+  Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'purchased'>
 >;
+
+export type StoreInput = Pick<Store, 'name' | 'color'>;
 
 export function buildUrl(path: string, params: Record<string, string | boolean> = {}): string {
   const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString();
@@ -108,5 +110,13 @@ export const api = {
     clearPurchased: () => request<{ deleted: number }>('DELETE', '/api/shopping', { params: { purchased: true } }),
     // Moves every purchased item into the inventory in one server-side transaction.
     purchase: () => request<{ count: number }>('POST', '/api/shopping/purchase'),
+    bulk: (action: 'purchase' | 'delete', ids: number[]) =>
+      request<{ count: number }>('POST', '/api/shopping/bulk', { body: { action, ids } }),
+  },
+  stores: {
+    list: () => request<Store[]>('GET', '/api/stores'),
+    create: (store: StoreInput) => request<Store>('POST', '/api/stores', { body: store }),
+    update: (id: number, patch: Partial<StoreInput>) => request<Store>('PATCH', `/api/stores/${id}`, { body: patch }),
+    remove: (id: number) => request<void>('DELETE', `/api/stores/${id}`),
   },
 };

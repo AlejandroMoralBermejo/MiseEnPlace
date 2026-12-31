@@ -3,12 +3,13 @@ import { planPurchase } from '../../lib/purchase';
 import type { Db } from '../db/client';
 import { inventory, shoppingList } from '../db/schema';
 import { toInventoryItem } from './inventory';
+import { assertOwnStores } from './stores';
 
 export interface ShoppingInput {
   ingredient_name: string;
   quantity: number;
   unit: string;
-  store: string;
+  store_id: number | null;
   notes: string;
   date: string | null;
 }
@@ -21,7 +22,7 @@ function toShoppingItem(row: typeof shoppingList.$inferSelect) {
     ingredient_name: row.ingredientName,
     quantity: row.quantity,
     unit: row.unit,
-    store: row.store,
+    store_id: row.storeId,
     notes: row.notes,
     purchased: row.purchased,
     date: row.date,
@@ -49,6 +50,11 @@ export async function listShopping(db: Db, tenantId: string, purchased?: boolean
 }
 
 export async function addShoppingItems(db: Db, tenantId: string, items: ShoppingInput[]) {
+  await assertOwnStores(
+    db,
+    tenantId,
+    items.map((item) => item.store_id)
+  );
   const rows = await db
     .insert(shoppingList)
     .values(
@@ -57,7 +63,7 @@ export async function addShoppingItems(db: Db, tenantId: string, items: Shopping
         ingredientName: item.ingredient_name,
         quantity: item.quantity,
         unit: item.unit,
-        store: item.store,
+        storeId: item.store_id,
         notes: item.notes,
         date: item.date,
       }))
@@ -67,13 +73,14 @@ export async function addShoppingItems(db: Db, tenantId: string, items: Shopping
 }
 
 export async function updateShoppingItem(db: Db, tenantId: string, id: number, patch: ShoppingPatch) {
+  await assertOwnStores(db, tenantId, [patch.store_id]);
   const [row] = await db
     .update(shoppingList)
     .set({
       ingredientName: patch.ingredient_name,
       quantity: patch.quantity,
       unit: patch.unit,
-      store: patch.store,
+      storeId: patch.store_id,
       notes: patch.notes,
       purchased: patch.purchased,
     })
@@ -85,6 +92,24 @@ export async function updateShoppingItem(db: Db, tenantId: string, id: number, p
 export async function deleteShoppingItem(db: Db, tenantId: string, id: number): Promise<boolean> {
   const rows = await db.delete(shoppingList).where(byId(tenantId, id)).returning({ id: shoppingList.id });
   return rows.length > 0;
+}
+
+const byIds = (tenantId: string, ids: number[]) =>
+  and(eq(shoppingList.tenantId, tenantId), inArray(shoppingList.id, ids));
+
+/** Ids that are unknown or belong to another tenant are ignored; returns how many rows changed. */
+export async function purchaseShoppingItems(db: Db, tenantId: string, ids: number[]): Promise<number> {
+  const rows = await db
+    .update(shoppingList)
+    .set({ purchased: true })
+    .where(byIds(tenantId, ids))
+    .returning({ id: shoppingList.id });
+  return rows.length;
+}
+
+export async function deleteShoppingItems(db: Db, tenantId: string, ids: number[]): Promise<number> {
+  const rows = await db.delete(shoppingList).where(byIds(tenantId, ids)).returning({ id: shoppingList.id });
+  return rows.length;
 }
 
 export async function deletePurchased(db: Db, tenantId: string): Promise<number> {
@@ -132,12 +157,9 @@ export async function movePurchasedToInventory(db: Db, tenantId: string): Promis
     }
 
     await tx.delete(shoppingList).where(
-      and(
-        eq(shoppingList.tenantId, tenantId),
-        inArray(
-          shoppingList.id,
-          items.map((item) => item.id)
-        )
+      byIds(
+        tenantId,
+        items.map((item) => item.id)
       )
     );
     return items.length;

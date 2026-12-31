@@ -2,34 +2,41 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { AddButton } from '@/components/AddButton';
-import { ConfirmDialog, FormDialog, LoadingScreen } from '@/components/Dialog';
+import { ConfirmDialog, LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
-import { BoxIcon, CartIcon, TrashIcon } from '@/components/Icons';
+import { BoxIcon, CartIcon, CheckIcon, CloseIcon, TrashIcon } from '@/components/Icons';
 import { PageFooter, TopBar } from '@/components/Shell';
+import { ItemForm } from '@/components/shopping/ItemForm';
+import { SelectionList } from '@/components/shopping/SelectionList';
+import { StoreForm } from '@/components/shopping/StoreForm';
+import { StorePill, StoreTag } from '@/components/shopping/StoreTag';
+import { StoresSheet } from '@/components/shopping/StoresSheet';
 import {
   cardClass,
+  dangerButtonClass,
   fieldClass,
   iconButtonClass,
-  labelClass,
+  pillClass,
   primaryButtonClass,
-  secondaryButtonClass,
 } from '@/components/ui';
 import { formatDateKey } from '@/lib/dates';
 import { cleanName, formatQuantity } from '@/lib/format';
 import { api, errorMessage } from '@/lib/api';
-import { DEFAULT_STORE, groupByStore, newShoppingRow } from '@/lib/shopping';
-import { UNITS } from '@/lib/units';
+import { groupByStore, newShoppingRow, toggleSelection } from '@/lib/shopping';
+import { sortStores } from '@/lib/stores';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { useNewShortcut } from '@/lib/useNewShortcut';
-import { type ShoppingItem } from '@/types';
+import { type ShoppingFormData, type ShoppingItem, type Store } from '@/types';
 
-const emptyForm = (ingredient_name = '') => ({
+const emptyForm = (ingredient_name = '', store_id: number | null = null): ShoppingFormData => ({
   ingredient_name,
   quantity: 1,
   unit: 'unidades',
-  store: DEFAULT_STORE,
+  store_id,
   notes: '',
 });
+
+const textButtonClass = 'min-h-11 flex-none rounded-xl px-2.5 text-[15px] font-bold text-primary hover:bg-tint';
 
 export default function ShoppingPage() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
@@ -48,10 +55,23 @@ export default function ShoppingPage() {
   const [quickName, setQuickName] = useState('');
   const [quickSaving, setQuickSaving] = useState(false);
 
+  const [stores, setStores] = useState<Store[]>([]);
+  const [filter, setFilter] = useState<number | null>(null);
+  const [showStores, setShowStores] = useState(false);
+  // `store` is null while creating one.
+  const [storeForm, setStoreForm] = useState<{ store: Store | null } | null>(null);
+  const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
+  // Null outside selection mode.
+  const [selection, setSelection] = useState<Set<number> | null>(null);
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   // The spinner only covers the first load: background refreshes must not blank the page.
   const loadItems = useCallback(async () => {
     try {
-      setItems(await api.shopping.list());
+      const [list, storeList] = await Promise.all([api.shopping.list(), api.stores.list()]);
+      setItems(list);
+      setStores(storeList);
       setLoadError(null);
     } catch (fetchError) {
       setLoadError(`No se pudo cargar la lista: ${errorMessage(fetchError)}`);
@@ -66,6 +86,22 @@ export default function ShoppingPage() {
 
   useAutoRefresh(loadItems);
 
+  const pendingItems = items.filter((item) => !item.purchased);
+  const purchasedItems = items.filter((item) => item.purchased);
+  const pendingGroups = groupByStore(pendingItems, stores);
+  const filterStores = sortStores(stores).filter((store) => pendingItems.some((item) => item.store_id === store.id));
+  // A filter whose store has nothing pending any more falls back to "Todas".
+  const activeFilter = filterStores.some((store) => store.id === filter) ? filter : null;
+  const visibleGroups = pendingGroups.filter((group) => activeFilter === null || group.store?.id === activeFilter);
+  const storeOf = (item: ShoppingItem) => stores.find((store) => store.id === item.store_id) ?? null;
+  const formStoreId = stores.some((store) => store.id === formData.store_id) ? formData.store_id : null;
+
+  const selecting = selection !== null;
+  // Items that others bought or deleted meanwhile drop out of the selection.
+  const selectedIds = pendingItems.filter((item) => selection?.has(item.id)).map((item) => item.id);
+  const selectedCount = selectedIds.length;
+  const selected = new Set(selectedIds);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -73,7 +109,8 @@ export default function ShoppingPage() {
       ingredient_name: formData.ingredient_name,
       quantity: formData.quantity,
       unit: formData.unit,
-      store: formData.store,
+      // Someone else may have deleted the chosen store while the form was open.
+      store_id: formStoreId,
       notes: formData.notes,
     };
     try {
@@ -100,7 +137,7 @@ export default function ShoppingPage() {
     if (!name || quickSaving) return;
     setQuickSaving(true);
     try {
-      await api.shopping.add([newShoppingRow(name, formatDateKey(new Date()))]);
+      await api.shopping.add([newShoppingRow(name, formatDateKey(new Date()), activeFilter)]);
       setQuickName('');
       await loadItems();
     } catch (saveError) {
@@ -116,7 +153,7 @@ export default function ShoppingPage() {
       ingredient_name: item.ingredient_name,
       quantity: item.quantity,
       unit: item.unit,
-      store: item.store || DEFAULT_STORE,
+      store_id: item.store_id,
       notes: item.notes || '',
     });
     setShowForm(true);
@@ -170,7 +207,7 @@ export default function ShoppingPage() {
   const openAddForm = () => {
     setEditingItem(null);
     // What was already typed in the quick field moves into the full form.
-    setFormData(emptyForm(cleanName(quickName)));
+    setFormData(emptyForm(cleanName(quickName), activeFilter));
     setQuickName('');
     setShowForm(true);
   };
@@ -182,14 +219,46 @@ export default function ShoppingPage() {
     setEditingItem(null);
   };
 
-  const pendingItems = items.filter((item) => !item.purchased);
-  const purchasedItems = items.filter((item) => item.purchased);
+  const saveStore = (saved: Store) => {
+    setStores((current) => [...current.filter((store) => store.id !== saved.id), saved]);
+    // A store created from the item form is the one the user wants for that item.
+    if (showForm && !storeForm?.store) setFormData((current) => ({ ...current, store_id: saved.id }));
+    setStoreForm(null);
+    loadItems();
+  };
+
+  const confirmDeleteStore = async () => {
+    if (!storeToDelete) return;
+    try {
+      await api.stores.remove(storeToDelete.id);
+    } catch (deleteError) {
+      setError(`No se pudo eliminar la tienda: ${errorMessage(deleteError)}`);
+    }
+    setStoreToDelete(null);
+    loadItems();
+  };
+
+  const runBulk = async (action: 'purchase' | 'delete') => {
+    setBulkBusy(true);
+    try {
+      await api.shopping.bulk(action, selectedIds);
+      setSelection(null);
+    } catch (bulkError) {
+      // The selection stays so the action can be retried.
+      const verb = action === 'delete' ? 'eliminar' : 'actualizar';
+      setError(`No se pudo ${verb}: ${errorMessage(bulkError)}`);
+    }
+    setBulkDeleteConfirm(false);
+    await loadItems();
+    setBulkBusy(false);
+  };
 
   if (loading) {
     return <LoadingScreen title="Compras" label="Cargando lista..." />;
   }
 
   const renderRow = (item: ShoppingItem) => {
+    const store = item.purchased ? storeOf(item) : null;
     const amount = formatQuantity(item.quantity, item.unit);
     return (
       <li key={item.id} className="flex min-h-12 items-center gap-1 border-t border-soft py-1 pl-1 pr-1">
@@ -210,7 +279,15 @@ export default function ShoppingPage() {
           <span className={`w-full truncate font-semibold leading-tight ${item.purchased ? 'text-muted line-through' : ''}`}>
             {item.ingredient_name}
           </span>
-          <span className="w-full truncate text-sm text-muted">{[amount, item.notes].filter(Boolean).join(' · ')}</span>
+          {/* The cart mixes stores, so each row there names its own. */}
+          <span className="flex w-full min-w-0 items-center gap-1.5">
+            {store && (
+              <span className="flex min-w-0 max-w-[50%]">
+                <StoreTag store={store} />
+              </span>
+            )}
+            <span className="min-w-0 truncate text-sm text-muted">{[amount, item.notes].filter(Boolean).join(' · ')}</span>
+          </span>
         </button>
         <button
           type="button"
@@ -224,10 +301,10 @@ export default function ShoppingPage() {
     );
   };
 
-  const renderBlock = (label: string, rows: ShoppingItem[]) => (
-    <div key={label} className={`${cardClass} overflow-hidden`}>
+  const renderBlock = (key: string | number, heading: React.ReactNode, rows: ShoppingItem[]) => (
+    <div key={key} className={`${cardClass} overflow-hidden`}>
       <div className="flex items-center gap-2 px-3 pb-1.5 pt-2.5">
-        <h3 className="min-w-0 truncate rounded-lg bg-muted px-2.5 py-0.5 text-[13px] font-bold text-on-primary">{label}</h3>
+        <h3 className="flex min-w-0">{heading}</h3>
         <span className="ml-auto text-sm text-muted">{rows.length}</span>
       </div>
       <ul>{rows.map(renderRow)}</ul>
@@ -248,7 +325,27 @@ export default function ShoppingPage() {
   return (
     <div className="flex min-h-dvh flex-col">
       <div className="order-1">
-        <TopBar title="Compras" />
+        {selecting ? (
+          <TopBar
+            title={`${selectedCount} ${selectedCount === 1 ? 'seleccionado' : 'seleccionados'}`}
+            leading={
+              <button type="button" onClick={() => setSelection(null)} aria-label="Salir de la selección" className={iconButtonClass}>
+                <CloseIcon />
+              </button>
+            }
+          />
+        ) : (
+          <TopBar title="Compras">
+            <button type="button" onClick={() => setShowStores(true)} className={textButtonClass}>
+              Tiendas
+            </button>
+            {pendingItems.length > 0 && (
+              <button type="button" onClick={() => setSelection(new Set())} className={textButtonClass}>
+                Seleccionar
+              </button>
+            )}
+          </TopBar>
+        )}
         {error ? (
           <ErrorBanner message={error} onDismiss={() => setError(null)} />
         ) : (
@@ -256,7 +353,19 @@ export default function ShoppingPage() {
         )}
       </div>
 
-      {isEmpty ? (
+      {selecting ? (
+        <div className="order-3 w-full px-4 pb-4 pt-1 lg:max-w-xl lg:px-7">
+          {pendingItems.length === 0 ? (
+            <p className="py-6 text-center text-[15px] text-muted">No queda nada por comprar.</p>
+          ) : (
+            <SelectionList
+              groups={pendingGroups}
+              selected={selected}
+              onToggle={(ids) => setSelection(toggleSelection(selected, ids))}
+            />
+          )}
+        </div>
+      ) : isEmpty ? (
         <div className="order-2 flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center lg:order-3">
           <span className="flex h-[88px] w-[88px] items-center justify-center rounded-full bg-tint text-primary">
             <CartIcon size={40} />
@@ -270,13 +379,34 @@ export default function ShoppingPage() {
         <div className="order-2 grid grid-cols-1 items-start gap-3 px-4 pb-4 pt-1 lg:order-3 lg:grid-cols-2 lg:gap-5 lg:px-7">
           <section className="flex min-w-0 flex-col gap-3">
             {sectionHeading('Por comprar', pendingItems.length)}
-            {groupByStore(pendingItems).map((group) => renderBlock(group.store, group.items))}
+            {filterStores.length > 0 && (
+              <div role="group" aria-label="Filtrar por tienda" className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFilter(null)}
+                  aria-pressed={activeFilter === null}
+                  className={pillClass(activeFilter === null)}
+                >
+                  Todas
+                </button>
+                {filterStores.map((store) => (
+                  <StorePill key={store.id} store={store} selected={activeFilter === store.id} onClick={() => setFilter(store.id)} />
+                ))}
+              </div>
+            )}
+            {visibleGroups.map((group) =>
+              renderBlock(group.store?.id ?? 'none', <StoreTag store={group.store} />, group.items)
+            )}
           </section>
 
           {purchasedItems.length > 0 && (
             <section className="flex min-w-0 flex-col gap-3">
               {sectionHeading('En el carro', purchasedItems.length)}
-              {renderBlock('Ya en el carro', purchasedItems)}
+              {renderBlock(
+                'purchased',
+                <span className="rounded-lg bg-muted px-2.5 py-0.5 text-[13px] font-bold text-on-primary">Ya en el carro</span>,
+                purchasedItems
+              )}
               <button type="button" onClick={() => setPurchaseModal(true)} className={`${primaryButtonClass} bg-tint! text-primary! lg:bg-primary! lg:text-on-primary!`}>
                 <BoxIcon size={20} />
                 Pasar {purchasedItems.length} al inventario
@@ -290,102 +420,86 @@ export default function ShoppingPage() {
       )}
 
       {/* Below the list on a phone, under the title on desktop. */}
-      <PageFooter className="order-3 lg:static lg:order-2 lg:mt-0 lg:border-0 lg:px-7 lg:pb-3 lg:pt-3">
-        <form onSubmit={handleQuickAdd} className="flex gap-2 lg:w-[360px]">
-          <input
-            type="text"
-            aria-label="Apuntar artículo"
-            placeholder="Apuntar algo…"
-            enterKeyHint="done"
-            maxLength={200}
-            value={quickName}
-            onChange={(e) => setQuickName(e.target.value)}
-            className={`${fieldClass} rounded-full!`}
-          />
-          <AddButton label="Añadir con más detalles" onClick={openAddForm} />
-        </form>
+      <PageFooter className="order-4 lg:static lg:order-2 lg:mt-0 lg:border-0 lg:px-7 lg:pb-3 lg:pt-3">
+        {selecting ? (
+          <div className="flex flex-col gap-2.5 lg:flex-row">
+            <button type="button" onClick={() => runBulk('purchase')} disabled={selectedCount === 0 || bulkBusy} className={primaryButtonClass}>
+              <CheckIcon />
+              Marcar {selectedCount} como {selectedCount === 1 ? 'comprado' : 'comprados'}
+            </button>
+            <button type="button" onClick={() => setBulkDeleteConfirm(true)} disabled={selectedCount === 0 || bulkBusy} className={dangerButtonClass}>
+              <TrashIcon />
+              Eliminar {selectedCount}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleQuickAdd} className="flex gap-2 lg:w-[360px]">
+            <input
+              type="text"
+              aria-label="Apuntar artículo"
+              placeholder="Apuntar algo…"
+              enterKeyHint="done"
+              maxLength={200}
+              value={quickName}
+              onChange={(e) => setQuickName(e.target.value)}
+              className={`${fieldClass} rounded-full!`}
+            />
+            <AddButton label="Añadir con más detalles" onClick={openAddForm} />
+          </form>
+        )}
       </PageFooter>
 
       {showForm && (
-        <FormDialog title={editingItem ? 'Editar artículo' : 'Añadir a la lista'} onClose={closeForm}>
-          <form onSubmit={handleSubmit} className="flex flex-1 flex-col">
-            <div className="flex flex-col gap-4 px-4 pb-4 pt-1">
-            <div>
-              <label htmlFor="ingredient_name" className={labelClass}>Artículo</label>
-              <input
-                id="ingredient_name"
-                type="text"
-                value={formData.ingredient_name}
-                onChange={(e) => setFormData({ ...formData, ingredient_name: e.target.value })}
-                required
-                className={fieldClass}
-              />
-            </div>
+        <ItemForm
+          title={editingItem ? 'Editar artículo' : 'Añadir a la lista'}
+          submitLabel={editingItem ? 'Guardar cambios' : 'Añadir'}
+          data={{ ...formData, store_id: formStoreId }}
+          stores={stores}
+          onChange={setFormData}
+          onNewStore={() => setStoreForm({ store: null })}
+          onSubmit={handleSubmit}
+          onClose={closeForm}
+        />
+      )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="quantity" className={labelClass}>Cantidad</label>
-                <input
-                  id="quantity"
-                  type="number"
-                  value={Number.isNaN(formData.quantity) ? '' : formData.quantity}
-                  onChange={(e) => setFormData({ ...formData, quantity: parseFloat(e.target.value) })}
-                  min="0.1"
-                  step="0.1"
-                  required
-                  className={fieldClass}
-                />
-              </div>
-              <div>
-                <label htmlFor="unit" className={labelClass}>Unidad</label>
-                <select
-                  id="unit"
-                  value={formData.unit}
-                  onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                  className={fieldClass}
-                >
-                  {UNITS.map((unit) => (
-                    <option key={unit} value={unit}>{unit}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+      {showStores && (
+        <StoresSheet
+          stores={stores}
+          onAdd={() => setStoreForm({ store: null })}
+          onEdit={(store) => setStoreForm({ store })}
+          onDelete={setStoreToDelete}
+          onClose={() => setShowStores(false)}
+        />
+      )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="store" className={labelClass}>Tienda</label>
-                <input
-                  id="store"
-                  type="text"
-                  value={formData.store}
-                  onChange={(e) => setFormData({ ...formData, store: e.target.value })}
-                  className={fieldClass}
-                />
-              </div>
-              <div>
-                <label htmlFor="notes" className={labelClass}>Notas (opcional)</label>
-                <input
-                  id="notes"
-                  type="text"
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className={fieldClass}
-                />
-              </div>
-            </div>
+      {storeForm && (
+        <StoreForm store={storeForm.store} stores={stores} onSaved={saveStore} onCancel={() => setStoreForm(null)} />
+      )}
 
-            </div>
+      {storeToDelete && (
+        <ConfirmDialog
+          title="¿Eliminar tienda?"
+          confirmLabel="Eliminar"
+          danger
+          onConfirm={confirmDeleteStore}
+          onCancel={() => setStoreToDelete(null)}
+        >
+          <span className="font-semibold text-ink">{storeToDelete.name}</span> se eliminará. Sus artículos seguirán en la
+          lista, sin tienda.
+        </ConfirmDialog>
+      )}
 
-            <PageFooter className="lg:rounded-b-3xl">
-              <button type="submit" className={primaryButtonClass}>
-                {editingItem ? 'Guardar cambios' : 'Añadir'}
-              </button>
-              <button type="button" onClick={closeForm} className={secondaryButtonClass}>
-                Cancelar
-              </button>
-            </PageFooter>
-          </form>
-        </FormDialog>
+      {bulkDeleteConfirm && selectedCount > 0 && (
+        <ConfirmDialog
+          title={selectedCount === 1 ? '¿Eliminar 1 artículo?' : `¿Eliminar ${selectedCount} artículos?`}
+          confirmLabel="Eliminar"
+          danger
+          busy={bulkBusy}
+          onConfirm={() => runBulk('delete')}
+          onCancel={() => setBulkDeleteConfirm(false)}
+        >
+          {selectedCount === 1 ? 'Se quitará de la lista.' : 'Se quitarán de la lista.'}
+        </ConfirmDialog>
       )}
 
       {purchaseModal && (

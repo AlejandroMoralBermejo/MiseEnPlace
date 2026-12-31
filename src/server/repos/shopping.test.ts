@@ -27,7 +27,7 @@ async function addPurchased(tenantId: string, ...items: [string, number, string]
       ingredient_name,
       quantity,
       unit,
-      store: '',
+      store_id: null,
       notes: '',
       date: null,
     }))
@@ -47,7 +47,7 @@ describe('movePurchasedToInventory', () => {
     await addPurchased(a, ['arroz', 2, 'kg'], ['Huevos', 6, 'unidades'], ['huevos', 6, 'unidades']);
     await addPurchased(b, ['Leche', 1, 'l']);
     await addShoppingItems(ctx.db, a, [
-      { ingredient_name: 'Sal', quantity: 1, unit: 'kg', store: '', notes: '', date: null },
+      { ingredient_name: 'Sal', quantity: 1, unit: 'kg', store_id: null, notes: '', date: null },
     ]);
 
     expect(await movePurchasedToInventory(ctx.db, a)).toBe(3);
@@ -83,7 +83,7 @@ describe('deletePurchased', () => {
     await addPurchased(a, ['Pan', 1, 'unidades']);
     await addPurchased(b, ['Leche', 1, 'l']);
     await addShoppingItems(ctx.db, a, [
-      { ingredient_name: 'Sal', quantity: 1, unit: 'kg', store: '', notes: '', date: null },
+      { ingredient_name: 'Sal', quantity: 1, unit: 'kg', store_id: null, notes: '', date: null },
     ]);
 
     expect(await deletePurchased(ctx.db, a)).toBe(1);

@@ -15,6 +15,20 @@
       "when": 1798712234533,
       "tag": "0001_seed_meal_types",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798747487731,
+      "tag": "0002_stores",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798747488847,
+      "tag": "0003_drop_store_text",
+      "breakpoints": true
     }
   ]
 }

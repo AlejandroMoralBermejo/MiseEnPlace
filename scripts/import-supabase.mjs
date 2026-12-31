@@ -39,7 +39,7 @@ async function run() {
   }
 
   const tenantId = (await target.query('INSERT INTO tenants (name) VALUES ($1) RETURNING id', [tenantName])).rows[0].id;
-  const counts = { users: 0, meals: 0, meals_without_date: 0, inventory: 0, shopping_list: 0 };
+  const counts = { users: 0, meals: 0, meals_without_date: 0, inventory: 0, stores: 0, shopping_list: 0 };
 
   const users = await read(`
     SELECT u.id, lower(trim(u.email)) AS email, u.encrypted_password AS password_hash,
@@ -114,13 +114,34 @@ async function run() {
     SELECT ingredient_name, quantity, unit, store, notes, purchased, date::text AS date,
            created_at::text AS created_at
     FROM public.shopping_list`);
+  // The old free-text store becomes a row per distinct name, as migration 0002 does.
+  // Keep the palette in step with src/lib/stores.ts.
+  const palette = ['#C2470A', '#7A3FC4', '#17703F', '#0E7490', '#B0257A', '#8A6A00'];
+  const storeIds = new Map();
+  async function storeId(text) {
+    const name = text?.trim();
+    if (!name || name.toLowerCase() === 'sin tienda') return null;
+    const key = name.toLowerCase();
+    if (!storeIds.has(key)) {
+      const color = palette[storeIds.size % palette.length];
+      const created = await target.query('INSERT INTO stores (tenant_id, name, color) VALUES ($1, $2, $3) RETURNING id', [
+        tenantId,
+        name,
+        color,
+      ]);
+      storeIds.set(key, created.rows[0].id);
+      counts.stores++;
+    }
+    return storeIds.get(key);
+  }
+
   for (const item of shopping) {
     await insert('shopping_list', {
       tenant_id: tenantId,
       ingredient_name: item.ingredient_name ?? 'Sin nombre',
       quantity: item.quantity ?? 1,
       unit: item.unit || 'unidades',
-      store: item.store ?? '',
+      store_id: await storeId(item.store),
       notes: item.notes ?? '',
       purchased: item.purchased ?? false,
       date: item.date,

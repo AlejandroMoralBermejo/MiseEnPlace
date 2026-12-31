@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { STORE_COLORS } from '../../lib/stores';
 import {
   boolean,
   check,
@@ -10,6 +11,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -97,6 +99,21 @@ export const inventory = pgTable(
   (t) => [index('inventory_tenant_id_idx').on(t.tenantId)]
 );
 
+export const stores = pgTable(
+  'stores',
+  {
+    id: serial('id').primaryKey(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+    createdAt: timestamptz('created_at'),
+  },
+  (t) => [
+    uniqueIndex('stores_tenant_id_name_idx').on(t.tenantId, sql`lower(${t.name})`),
+    check('stores_color_check', sql`${t.color} in (${sql.raw(STORE_COLORS.map((c) => `'${c.value}'`).join(', '))})`),
+  ]
+);
+
 export const shoppingList = pgTable(
   'shopping_list',
   {
@@ -105,7 +122,8 @@ export const shoppingList = pgTable(
     ingredientName: text('ingredient_name').notNull(),
     quantity: doublePrecision('quantity').notNull().default(1),
     unit: text('unit').notNull(),
-    store: text('store').notNull().default(''),
+    /** Null means "no store". */
+    storeId: integer('store_id').references(() => stores.id, { onDelete: 'set null' }),
     notes: text('notes').notNull().default(''),
     purchased: boolean('purchased').notNull().default(false),
     date: date('date', { mode: 'string' }),

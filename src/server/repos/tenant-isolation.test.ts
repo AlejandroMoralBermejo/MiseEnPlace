@@ -71,7 +71,7 @@ describe('inventory', () => {
 describe('shopping list', () => {
   it('keeps another tenant from listing, updating or deleting an item', async () => {
     const [item] = await addShoppingItems(ctx.db, a.tenantId, [
-      { ingredient_name: 'Pan', quantity: 1, unit: 'unidades', store: '', notes: '', date: null },
+      { ingredient_name: 'Pan', quantity: 1, unit: 'unidades', store_id: null, notes: '', date: null },
     ]);
 
     expect(await listShopping(ctx.db, b.tenantId)).toEqual([]);

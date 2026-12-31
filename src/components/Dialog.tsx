@@ -38,6 +38,27 @@ export function FormDialog({
   );
 }
 
+/** A bottom sheet on a phone, a centered card from the desktop breakpoint up. */
+export function Sheet({ title, children }: { title: string; children: React.ReactNode }) {
+  const titleId = useId();
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 lg:items-center lg:p-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="flex max-h-[90dvh] w-full flex-col gap-3 overflow-y-auto rounded-t-3xl bg-surface px-5 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-3 lg:max-w-md lg:rounded-3xl lg:pt-6"
+      >
+        <span aria-hidden="true" className="h-1 w-10 flex-none self-center rounded-full bg-soft lg:hidden" />
+        <h2 id={titleId} className="font-display text-2xl font-bold">
+          {title}
+        </h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** Confirmation as a centered card, or as a bottom sheet for longer lists. */
 export function ConfirmDialog({
   title,

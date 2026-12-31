@@ -38,7 +38,7 @@ describe('toShoppingRows', () => {
         ingredient_name: 'pollo',
         quantity: 1,
         unit: 'unidades',
-        store: 'Supermercado',
+        store_id: null,
         notes: 'Para: Pollo al curry',
         date: '2026-11-09',
       },
