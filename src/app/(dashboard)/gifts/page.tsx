@@ -92,34 +92,42 @@ export default function GiftsPage() {
       {error && <ErrorBanner message={error} />}
 
       {data && mine && (
-        <div className="flex w-full flex-col gap-3 px-4 pb-4 pt-1 lg:max-w-xl lg:px-7 lg:pt-4">
-          <Link href="/gifts/mine" className={rowClass}>
-            <span className="min-w-0 flex-1">
-              <span className="block font-display text-xl font-bold leading-tight">Mi lista de deseos</span>
-              <span className="block text-sm text-muted">
-                {mine.wanted === 1 ? '1 deseo' : `${mine.wanted} deseos`} ·{' '}
-                {mine.avoid === 1 ? '1 cosa a evitar' : `${mine.avoid} cosas a evitar`}
+        <div className="flex w-full flex-col gap-3 px-4 pb-4 pt-1 md:grid md:grid-cols-2 md:items-start lg:gap-5 lg:px-7 lg:pt-4">
+          <div className="flex min-w-0 flex-col gap-3">
+            <Link href="/gifts/mine" className={rowClass}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display text-xl font-bold leading-tight">Mi lista de deseos</span>
+                <span className="block text-sm text-muted">
+                  {mine.wanted === 1 ? '1 deseo' : `${mine.wanted} deseos`} ·{' '}
+                  {mine.avoid === 1 ? '1 cosa a evitar' : `${mine.avoid} cosas a evitar`}
+                </span>
               </span>
-            </span>
-            <ChevronRightIcon size={18} />
-          </Link>
+              <ChevronRightIcon size={18} />
+            </Link>
 
-          <h2 className="font-display text-[19px] font-bold">Ocasiones</h2>
-          {upcoming.length === 0 && <p className="text-[15px] text-muted">No hay ninguna ocasión a la vista.</p>}
-          {upcoming.map((occasion) => (
-            <OccasionCard key={occasion.id} occasion={occasion} members={data.members} today={today} />
-          ))}
-          {past.length > 0 && (
-            <>
-              <h2 className="font-display text-[19px] font-bold">Ya pasadas</h2>
-              {past.map((occasion) => (
-                <OccasionCard key={occasion.id} occasion={occasion} members={data.members} today={today} />
-              ))}
-            </>
-          )}
+            <h2 className="font-display text-[19px] font-bold">Ocasiones</h2>
+            {upcoming.length === 0 && <p className="text-[15px] text-muted">No hay ninguna ocasión a la vista.</p>}
+            {upcoming.map((occasion) => (
+              <OccasionCard key={occasion.id} occasion={occasion} members={data.members} today={today} />
+            ))}
+            {past.length > 0 && (
+              <>
+                <h2 className="font-display text-[19px] font-bold">Ya pasadas</h2>
+                {past.map((occasion) => (
+                  <OccasionCard key={occasion.id} occasion={occasion} members={data.members} today={today} />
+                ))}
+              </>
+            )}
 
-          {data.overview.members.length > 0 && (
-            <>
+          </div>
+
+          {data.overview.members.length === 0 ? (
+            <div className="hidden min-w-0 flex-col gap-3 md:flex">
+              <h2 className="font-display text-[19px] font-bold">Listas de los demás</h2>
+              <p className="text-[15px] text-muted">Cuando haya más personas en casa, verás aquí sus listas.</p>
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-col gap-3">
               <h2 className="font-display text-[19px] font-bold">Listas de los demás</h2>
               {data.overview.members.map((member) => {
                 const name = data.members.find((m) => m.id === member.id)?.full_name ?? '';
@@ -134,7 +142,7 @@ export default function GiftsPage() {
                   </Link>
                 );
               })}
-            </>
+            </div>
           )}
         </div>
       )}

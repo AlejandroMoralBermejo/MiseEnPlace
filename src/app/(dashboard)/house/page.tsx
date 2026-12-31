@@ -110,7 +110,7 @@ export default function HousePage() {
       {loadError && <ErrorBanner message={loadError} />}
 
       {house && (
-        <div className="flex w-full flex-col gap-3 px-4 pb-4 pt-1 lg:max-w-xl lg:px-7 lg:pt-4">
+        <div className="flex w-full flex-col gap-3 px-4 pb-4 pt-1 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-start lg:gap-5 lg:px-7 lg:pt-4">
           <div className={`${cardClass} flex items-center gap-2 py-3 pl-4 pr-2`}>
             <div className="min-w-0 flex-1">
               <p className="text-sm text-muted">Nombre de la casa</p>
@@ -128,37 +128,39 @@ export default function HousePage() {
             )}
           </div>
 
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-display text-[19px] font-bold">Miembros</h2>
-            <span className="text-sm text-muted">
-              {members.length} {members.length === 1 ? 'persona' : 'personas'}
-            </span>
-          </div>
-          <ul className={`${cardClass} divide-y divide-soft overflow-hidden`}>
-            {members.map((member) => (
-              <li key={member.id}>
-                {memberActionError(user, member.id) === null ? (
-                  <button
-                    type="button"
-                    onClick={() => setOpen({ kind: 'member', member })}
-                    aria-label={`Gestionar a ${member.full_name}`}
-                    className={`hover:bg-tint ${rowClass}`}
-                  >
-                    <MemberRow member={member} self={false} />
-                    <ChevronRightIcon size={18} />
-                  </button>
-                ) : (
-                  <div className={rowClass}>
-                    <MemberRow member={member} self={member.id === user.id} />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-display text-[19px] font-bold">Miembros</h2>
+              <span className="text-sm text-muted">
+                {members.length} {members.length === 1 ? 'persona' : 'personas'}
+              </span>
+            </div>
+            <ul className={`${cardClass} divide-y divide-soft overflow-hidden`}>
+              {members.map((member) => (
+                <li key={member.id}>
+                  {memberActionError(user, member.id) === null ? (
+                    <button
+                      type="button"
+                      onClick={() => setOpen({ kind: 'member', member })}
+                      aria-label={`Gestionar a ${member.full_name}`}
+                      className={`hover:bg-tint ${rowClass}`}
+                    >
+                      <MemberRow member={member} self={false} />
+                      <ChevronRightIcon size={18} />
+                    </button>
+                  ) : (
+                    <div className={rowClass}>
+                      <MemberRow member={member} self={member.id === user.id} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
 
-          <p className="text-[15px] leading-normal text-muted">
-            Solo quien administra la casa puede añadir o quitar personas.
-          </p>
+            <p className="text-[15px] leading-normal text-muted">
+              Solo quien administra la casa puede añadir o quitar personas.
+            </p>
+          </div>
         </div>
       )}
 

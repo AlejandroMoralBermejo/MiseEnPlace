@@ -56,6 +56,7 @@ export function TopBar({
 export function PageFooter({ className = '', children }: { className?: string; children: React.ReactNode }) {
   return (
     <div
+      data-page-footer
       className={`sticky bottom-0 z-10 mt-auto flex flex-none flex-col gap-2.5 border-t border-soft bg-ground px-4 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] pt-3 ${className}`}
     >
       {children}

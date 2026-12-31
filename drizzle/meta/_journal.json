@@ -57,6 +57,20 @@
       "when": 1798749463121,
       "tag": "0007_gifts",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798753921838,
+      "tag": "0008_store_colors",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798754384992,
+      "tag": "0009_push_notifications",
+      "breakpoints": true
     }
   ]
 }

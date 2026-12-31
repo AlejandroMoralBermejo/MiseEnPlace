@@ -163,6 +163,7 @@ describe('removing a person', () => {
       sessions: ['c'],
       wishes: ['c'],
       gift_picks: ['c'],
+      push_subscriptions: ['c'],
       // Participating cascades; being someone's recipient sets null.
       gift_participants: ['c', 'n'],
       // A birthday goes with its honoree; its creator is only forgotten.

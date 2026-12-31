@@ -31,12 +31,16 @@ const productionHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Loaded from node_modules at run time instead of being bundled: plain Node library.
+  serverExternalPackages: ['web-push'],
   async headers() {
     return [
       {
         source: '/:path*',
         headers: isProduction ? [...securityHeaders, ...productionHeaders] : securityHeaders,
       },
+      // A new service worker must reach installed apps at once.
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, max-age=0, must-revalidate' }] },
     ];
   },
 };

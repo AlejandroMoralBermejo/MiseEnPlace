@@ -8,5 +8,7 @@ export const passwordChangeLimiter = createRateLimiter({ limit: 5, windowMs: 15 
 export const houseMemberLimiter = createRateLimiter({ limit: 20, windowMs: 15 * 60 * 1000 });
 /** Photo uploads per user: each one writes up to 5 MB to disk. */
 export const uploadLimiter = createRateLimiter({ limit: 60, windowMs: 15 * 60 * 1000 });
+/** Test notifications per user: each one is a request to a push service for every device. */
+export const pushTestLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60 * 1000 });
 /** Link previews per user: each one makes the server fetch a page and maybe store a photo. */
 export const linkPreviewLimiter = createRateLimiter({ limit: 30, windowMs: 15 * 60 * 1000 });

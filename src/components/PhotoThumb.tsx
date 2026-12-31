@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { uploadUrl } from '@/lib/uploads';
+import { useScrollLock } from '@/lib/useScrollLock';
 import { CloseIcon } from './Icons';
 import { iconButtonClass } from './ui';
 
 function PhotoViewer({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(false);
+  useScrollLock();
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;

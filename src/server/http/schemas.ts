@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_PRICE, OCCASION_KINDS, WISH_KINDS, webUrl } from '../../lib/gifts';
 import { STORE_COLOR_VALUES } from '../../lib/stores';
 import { TASK_REPEATS } from '../../lib/tasks';
+import { isAllowedPushEndpoint, MAX_ENDPOINT_LENGTH } from '../push/endpoint';
 
 // Postgres rejects NUL characters in text.
 const clean = (max: number) =>
@@ -146,6 +147,22 @@ export const taskPatchSchema = z
 export const taskListSchema = z.object({ today: clientToday });
 
 export const taskCompleteSchema = z.object({ today: clientToday });
+
+const pushEndpoint = z.string().min(1).max(MAX_ENDPOINT_LENGTH);
+const base64Url = (min: number, max: number) => z.string().regex(/^[A-Za-z0-9_-]+={0,2}$/).min(min).max(max);
+
+export const pushSubscribeSchema = z.object({
+  // The server will make requests to this URL: only real push services get through.
+  endpoint: pushEndpoint.refine(isAllowedPushEndpoint, 'Este servicio de avisos no está admitido'),
+  // A P-256 public point (65 bytes) and a secret of 16.
+  keys: z.object({ p256dh: base64Url(87, 88), auth: base64Url(22, 24) }),
+});
+
+export const pushEndpointSchema = z.object({ endpoint: pushEndpoint });
+
+export const pushPreferencesSchema = z
+  .object({ endpoint: pushEndpoint, notify_assigned: z.boolean().optional(), notify_daily: z.boolean().optional() })
+  .refine((body) => body.notify_assigned !== undefined || body.notify_daily !== undefined, 'No hay nada que cambiar');
 
 // Only http(s): a "javascript:" link would run in the app of whoever tapped it.
 const link = z

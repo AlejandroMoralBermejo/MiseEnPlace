@@ -59,7 +59,7 @@ export function StoreForm({
         </div>
         <fieldset>
           <legend className={labelClass}>Color</legend>
-          <div className="flex flex-wrap justify-between gap-1">
+          <div className="grid grid-cols-6 justify-items-center gap-y-2">
             {STORE_COLORS.map((option) => (
               <input
                 key={option.value}
@@ -69,7 +69,7 @@ export function StoreForm({
                 checked={color === option.value}
                 onChange={() => setColor(option.value)}
                 aria-label={option.name}
-                className="m-0.5 h-11 w-11 flex-none cursor-pointer appearance-none rounded-full border-[3px] border-surface checked:ring-2 checked:ring-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                className="h-11 w-11 flex-none cursor-pointer appearance-none rounded-full border-[3px] border-surface checked:ring-2 checked:ring-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
                 style={{ backgroundColor: option.value }}
               />
             ))}

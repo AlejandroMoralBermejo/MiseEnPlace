@@ -9,6 +9,9 @@ import { GET as me } from '@/app/api/auth/me/route';
 import { POST as register } from '@/app/api/auth/register/route';
 import { DELETE as deleteMeal } from '@/app/api/meals/[id]/route';
 import { POST as createMeal } from '@/app/api/meals/route';
+import { GET as pushConfigRoute } from '@/app/api/push/route';
+import { POST as pushStatus } from '@/app/api/push/status/route';
+import { PUT as pushSubscribe } from '@/app/api/push/subscription/route';
 import { GET as getPhoto } from '@/app/api/uploads/[id]/route';
 import { POST as uploadPhoto } from '@/app/api/uploads/route';
 import { MAX_UPLOAD_BYTES } from '@/lib/uploads';
@@ -246,5 +249,43 @@ describe('uploads', () => {
     expect((await upload(chunked)).status).toBe(413);
     expect((await upload(jpeg, { 'content-length': String(MAX_UPLOAD_BYTES + 1) })).status).toBe(413);
     expect((await upload(big.subarray(0, MAX_UPLOAD_BYTES))).status).toBe(201);
+  });
+});
+
+describe('push notifications', () => {
+  const keys = { p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) };
+  const enable = () => {
+    // Well-formed placeholders: nothing is sent here.
+    vi.stubEnv('VAPID_PUBLIC_KEY', 'A'.repeat(87));
+    vi.stubEnv('VAPID_PRIVATE_KEY', 'A'.repeat(43));
+    vi.stubEnv('VAPID_SUBJECT', 'https://example.test');
+  };
+
+  it('does not exist without VAPID keys', async () => {
+    await signUp('push-off@example.test');
+    vi.stubEnv('VAPID_PUBLIC_KEY', '');
+
+    expect((await pushConfigRoute(post(undefined, {}, 'GET'), noParams)).status).toBe(404);
+    expect((await pushSubscribe(post({ endpoint: 'https://fcm.googleapis.com/x', keys }, {}, 'PUT'), noParams)).status).toBe(404);
+  });
+
+  it('hands out the public key and registers only real push services', async () => {
+    await signUp('push-on@example.test');
+    enable();
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/route';
+
+    expect(await (await pushConfigRoute(post(undefined, {}, 'GET'), noParams)).json()).toEqual({ public_key: 'A'.repeat(87) });
+    const rejected = await pushSubscribe(post({ endpoint: 'https://169.254.169.254/latest', keys }, {}, 'PUT'), noParams);
+    expect(rejected.status).toBe(400);
+    expect((await pushSubscribe(post({ endpoint, keys }, {}, 'PUT'), noParams)).status).toBe(200);
+    expect(await (await pushStatus(post({ endpoint }), noParams)).json()).toEqual({
+      subscription: { notify_assigned: true, notify_daily: true },
+    });
+  });
+
+  it('needs a session', async () => {
+    enable();
+
+    expect((await pushConfigRoute(post(undefined, {}, 'GET'), noParams)).status).toBe(401);
   });
 });

@@ -8,6 +8,12 @@ export const STORE_COLORS = [
   { value: '#0E7490', name: 'Turquesa' },
   { value: '#B0257A', name: 'Rosa' },
   { value: '#8A6A00', name: 'Mostaza' },
+  { value: '#C8102E', name: 'Rojo' },
+  { value: '#0B4FD6', name: 'Azul' },
+  { value: '#1B2A5C', name: 'Azul marino' },
+  { value: '#6D4128', name: 'Marrón' },
+  { value: '#56606E', name: 'Gris' },
+  { value: '#1F1F1F', name: 'Negro' },
 ] as const;
 
 export type StoreColor = (typeof STORE_COLORS)[number]['value'];

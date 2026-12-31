@@ -1,11 +1,16 @@
 'use client';
 
 import { useId } from 'react';
+import { useScrollLock } from '@/lib/useScrollLock';
 import { CloseIcon } from './Icons';
 import { TopBar } from './Shell';
 import { dangerButtonClass, iconButtonClass, primaryButtonClass, secondaryButtonClass } from './ui';
 
-// Full screen on a phone, centered window from the desktop breakpoint up.
+// Every overlay scrolls inside itself, without handing the gesture on to the page behind.
+const scrollClass = 'overflow-y-auto overscroll-contain [scrollbar-width:thin]';
+
+// Full screen on a phone, centered window from tablet width up. The title stays put and
+// only the body scrolls; a PageFooter inside it stays pinned, casting a shadow over what it covers.
 export function FormDialog({
   title,
   onClose,
@@ -16,15 +21,16 @@ export function FormDialog({
   children: React.ReactNode;
 }) {
   const titleId = useId();
+  useScrollLock();
   return (
-    <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-ground lg:bg-ink/50 lg:p-8">
+    <div className="fixed inset-0 z-50 flex justify-center bg-ground md:items-center md:bg-ink/50 md:p-8">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex min-h-full w-full flex-col lg:my-auto lg:min-h-0 lg:max-w-lg lg:rounded-3xl lg:bg-ground"
+        className="flex h-full min-h-0 w-full flex-col md:h-auto md:max-h-full md:max-w-lg md:overflow-hidden md:rounded-3xl md:bg-ground"
       >
-        <div className="flex min-h-[60px] flex-none items-center gap-1 px-2 lg:pt-2">
+        <div className="flex min-h-[60px] flex-none items-center gap-1 px-2 md:pt-2">
           <button type="button" onClick={onClose} aria-label="Cerrar" className={iconButtonClass}>
             <CloseIcon />
           </button>
@@ -32,24 +38,29 @@ export function FormDialog({
             {title}
           </h2>
         </div>
-        {children}
+        <div
+          className={`flex min-h-0 flex-auto flex-col ${scrollClass} [&_[data-page-footer]]:shadow-[0_-8px_16px_-10px_rgb(20_32_58/0.25)]`}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
 }
 
-/** A bottom sheet on a phone, a centered card from the desktop breakpoint up. */
+/** A bottom sheet on a phone, a centered card from tablet width up. */
 export function Sheet({ title, children }: { title: string; children: React.ReactNode }) {
   const titleId = useId();
+  useScrollLock();
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 lg:items-center lg:p-6">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 md:items-center md:p-6">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[90dvh] w-full flex-col gap-3 overflow-y-auto rounded-t-3xl bg-surface px-5 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-3 lg:max-w-md lg:rounded-3xl lg:pt-6"
+        className={`flex max-h-[90dvh] w-full flex-col gap-3 ${scrollClass} rounded-t-3xl bg-surface px-5 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-3 md:max-w-md md:rounded-3xl md:pt-6`}
       >
-        <span aria-hidden="true" className="h-1 w-10 flex-none self-center rounded-full bg-soft lg:hidden" />
+        <span aria-hidden="true" className="h-1 w-10 flex-none self-center rounded-full bg-soft md:hidden" />
         <h2 id={titleId} className="font-display text-2xl font-bold">
           {title}
         </h2>
@@ -84,23 +95,24 @@ export function ConfirmDialog({
   onCancel?: () => void;
 }) {
   const titleId = useId();
+  useScrollLock();
   return (
     <div
       className={`fixed inset-0 z-50 flex justify-center bg-ink/50 ${
-        sheet ? 'items-end lg:items-center lg:p-6' : 'items-center p-6'
+        sheet ? 'items-end md:items-center md:p-6' : 'items-center p-6'
       }`}
     >
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`flex max-h-[90dvh] w-full flex-col gap-3 overflow-y-auto bg-surface px-5 ${
+        className={`flex max-h-[90dvh] w-full flex-col gap-3 ${scrollClass} bg-surface px-5 ${
           sheet
-            ? 'rounded-t-3xl pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-3 lg:max-w-md lg:rounded-3xl lg:pt-6'
+            ? 'rounded-t-3xl pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-3 md:max-w-md md:rounded-3xl md:pt-6'
             : 'max-w-sm rounded-3xl pb-5 pt-6'
         }`}
       >
-        {sheet && <span aria-hidden="true" className="h-1 w-10 flex-none self-center rounded-full bg-soft lg:hidden" />}
+        {sheet && <span aria-hidden="true" className="h-1 w-10 flex-none self-center rounded-full bg-soft md:hidden" />}
         <h2 id={titleId} className="font-display text-2xl font-bold">
           {title}
         </h2>

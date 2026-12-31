@@ -20,3 +20,7 @@ for (const [size, file] of [
 ]) {
   await sharp(svg, { density: 300 }).resize(size, size).png().toFile(file);
 }
+
+// Android draws the notification badge from the alpha channel alone: the tiles, with no background.
+const badge = Buffer.from(svg.toString().replace(/<rect width="512"[^>]*\/>/, '').replace(/#[0-9a-f]{6}/g, '#ffffff'));
+await sharp(badge, { density: 300 }).resize(96, 96).png().toFile('public/icons/badge-96.png');

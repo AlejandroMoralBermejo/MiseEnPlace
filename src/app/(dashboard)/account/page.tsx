@@ -6,12 +6,13 @@ import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
-import { ChevronRightIcon, DownloadIcon, LockIcon, SignOutIcon } from '@/components/Icons';
+import { BellIcon, ChevronRightIcon, DownloadIcon, LockIcon, PaletteIcon, SignOutIcon } from '@/components/Icons';
 import { TopBar } from '@/components/Shell';
 import { cardClass, dangerOutlineButtonClass, fieldClass, labelClass, primaryButtonClass } from '@/components/ui';
 import { cleanName } from '@/lib/format';
 import { promptInstall, useInstallMode } from '@/lib/useInstallPrompt';
 import { api, errorMessage } from '@/lib/api';
+import { disablePushForSignOut } from '@/lib/push';
 import type { SessionUser } from '@/server/auth/types';
 
 const rowClass = 'flex min-h-[60px] w-full items-center gap-3.5 px-3.5 py-2 text-left font-semibold hover:bg-tint';
@@ -66,6 +67,7 @@ export default function AccountPage() {
   };
 
   const handleSignOut = async () => {
+    await disablePushForSignOut();
     try {
       await api.auth.logout();
     } catch (signOutError) {
@@ -88,9 +90,9 @@ export default function AccountPage() {
       <TopBar title="Mi cuenta" />
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
-      <div className="flex w-full flex-1 flex-col gap-3.5 px-4 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] pt-1 lg:max-w-xl lg:px-7 lg:pt-4">
+      <div className="flex w-full flex-1 flex-col gap-3.5 px-4 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] pt-1 md:grid md:grid-cols-2 md:content-start md:items-start lg:gap-5 lg:px-7 lg:pt-4">
         {profile && (
-          <div className="flex items-center gap-3.5 py-1">
+          <div className="flex items-center gap-3.5 py-1 md:col-span-2">
             <Avatar name={displayName} large />
             <div className="min-w-0 flex-1">
               <p className="break-words font-display text-2xl font-bold leading-tight">{displayName}</p>
@@ -119,6 +121,22 @@ export default function AccountPage() {
         </form>
 
         <div className={`${cardClass} divide-y divide-soft overflow-hidden`}>
+          <Link href="/account/appearance" className={rowClass}>
+            <PaletteIcon />
+            <span className="min-w-0 flex-1">
+              <span className="block">Apariencia</span>
+              <span className="block text-sm font-normal text-muted">Color, letra y tamaño del texto</span>
+            </span>
+            <ChevronRightIcon size={18} />
+          </Link>
+          <Link href="/account/notifications" className={rowClass}>
+            <BellIcon />
+            <span className="min-w-0 flex-1">
+              <span className="block">Avisos</span>
+              <span className="block text-sm font-normal text-muted">Notificaciones de tus tareas en este dispositivo</span>
+            </span>
+            <ChevronRightIcon size={18} />
+          </Link>
           <Link href="/account/password" className={rowClass}>
             <LockIcon />
             <span className="min-w-0 flex-1">Cambiar contraseña</span>
@@ -155,7 +173,7 @@ export default function AccountPage() {
           )}
         </div>
 
-        <button type="button" onClick={handleSignOut} className={`mt-auto ${dangerOutlineButtonClass}`}>
+        <button type="button" onClick={handleSignOut} className={`mt-auto ${dangerOutlineButtonClass} md:col-span-2 md:justify-self-start md:px-10`}>
           <SignOutIcon />
           Cerrar sesión
         </button>

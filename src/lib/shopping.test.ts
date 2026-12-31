@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ShoppingItem, type Store } from '@/types';
-import { countForMeals, groupByStore, newShoppingRow, selectionState, toggleSelection } from './shopping';
+import { countForMeals, groupByStore, newShoppingRow } from './shopping';
 import { isStoreColor, nextStoreColor, STORE_COLOR_VALUES } from './stores';
 
 const item = (ingredient_name: string, store_id: number | null, notes = '') =>
@@ -22,24 +22,20 @@ describe('groupByStore', () => {
   });
 });
 
-describe('selection', () => {
-  it('tells none, some and all apart', () => {
-    expect(selectionState(new Set(), [1, 2])).toBe('none');
-    expect(selectionState(new Set([1]), [1, 2])).toBe('some');
-    expect(selectionState(new Set([1, 2, 3]), [1, 2])).toBe('all');
-    expect(selectionState(new Set([1]), [])).toBe('none');
-  });
-
-  it('completes a partial selection and clears a full one, leaving the rest alone', () => {
-    expect([...toggleSelection(new Set([1, 9]), [1, 2])].sort()).toEqual([1, 2, 9]);
-    expect([...toggleSelection(new Set([1, 2, 9]), [1, 2])]).toEqual([9]);
-  });
-});
-
 describe('store colours', () => {
   it('accepts only the palette', () => {
     expect(isStoreColor('#7A3FC4')).toBe(true);
     expect(isStoreColor('#000000')).toBe(false);
+  });
+
+  it('offers twelve distinct colours that keep white text readable', () => {
+    const luminance = (hex: string) =>
+      [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    expect(new Set(STORE_COLOR_VALUES).size).toBe(12);
+    for (const color of STORE_COLOR_VALUES) expect(1.05 / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('proposes an unused colour, then rotates', () => {

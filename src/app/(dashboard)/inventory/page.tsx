@@ -213,29 +213,31 @@ export default function InventoryPage() {
       )}
 
       <div className="flex flex-col gap-3 px-4 pb-4 pt-1 lg:px-7 lg:pt-4">
-        <label className="flex min-h-[50px] items-center gap-2.5 rounded-full border border-line bg-surface px-3.5 text-muted focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40 lg:max-w-[420px]">
-          <SearchIcon />
-          <input
-            id="search"
-            type="search"
-            aria-label="Buscar ingrediente"
-            placeholder="Buscar ingrediente"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
-          />
-        </label>
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+          <label className="flex min-h-[50px] items-center gap-2.5 rounded-full border border-line bg-surface px-3.5 text-muted focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40 md:w-[420px] md:max-w-full">
+            <SearchIcon />
+            <input
+              id="search"
+              type="search"
+              aria-label="Buscar ingrediente"
+              placeholder="Buscar ingrediente"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
+            />
+          </label>
 
-        {lowCount > 0 && (
-          <div role="group" aria-label="Filtrar inventario" className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setLowOnly(false)} aria-pressed={!showLowOnly} className={pillClass(!showLowOnly)}>
-              Todo
-            </button>
-            <button type="button" onClick={() => setLowOnly(true)} aria-pressed={showLowOnly} className={pillClass(showLowOnly)}>
-              Se acaba ({lowCount})
-            </button>
-          </div>
-        )}
+          {lowCount > 0 && (
+            <div role="group" aria-label="Filtrar inventario" className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setLowOnly(false)} aria-pressed={!showLowOnly} className={pillClass(!showLowOnly)}>
+                Todo
+              </button>
+              <button type="button" onClick={() => setLowOnly(true)} aria-pressed={showLowOnly} className={pillClass(showLowOnly)}>
+                Se acaba ({lowCount})
+              </button>
+            </div>
+          )}
+        </div>
 
         {!loadError && filteredItems.length === 0 && (
           <div className="py-12 text-center">
@@ -247,7 +249,7 @@ export default function InventoryPage() {
         )}
 
         {filteredItems.length > 0 && (
-          <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
             {filteredItems.map((item) => (
               <li key={item.id} className={`${cardClass} flex flex-col justify-center`}>
                 <div className="flex min-h-14 items-center gap-1 py-1.5 pl-3.5 pr-1">
@@ -314,7 +316,7 @@ export default function InventoryPage() {
       <FloatingAddButton label="Añadir ingrediente" onClick={openAddForm} />
 
       {/* Always mounted so screen readers announce the text when it changes. */}
-      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-24 z-20 flex justify-center lg:bottom-6">
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-24 z-20 flex justify-center lg:bottom-6 lg:left-[248px]">
         {notice && (
           <p className="max-w-sm break-words rounded-2xl border border-primary bg-tint px-4 py-3 text-center text-[15px] font-semibold shadow-lg shadow-ink/20">
             {notice}
