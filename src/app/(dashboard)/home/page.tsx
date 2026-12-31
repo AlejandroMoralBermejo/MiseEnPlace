@@ -4,22 +4,25 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
-import { BoxIcon, CalendarIcon, CartIcon, UserIcon } from '@/components/Icons';
+import { BoxIcon, CalendarIcon, CartIcon, TasksIcon, UserIcon } from '@/components/Icons';
 import { MealChip } from '@/components/MealChip';
 import { TopBar, useShell } from '@/components/Shell';
-import { cardClass, primaryButtonClass } from '@/components/ui';
+import { cardClass, primaryButtonClass, secondaryButtonClass } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { formatDateKey, formatDayTitle } from '@/lib/dates';
+import { lowStock } from '@/lib/inventory';
 import { mealsForDay, memberName } from '@/lib/meals';
 import { countForMeals } from '@/lib/shopping';
+import { dueForToday } from '@/lib/tasks';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
-import { type Meal, type MealType, type Member, type ShoppingItem } from '@/types';
+import { type InventoryItem, type Meal, type MealType, type Member, type ShoppingItem, type Task } from '@/types';
 
 const shortcuts = [
   { href: '/calendar?new=1', label: 'Añadir una comida', Icon: CalendarIcon },
   { href: '/shopping?new=1', label: 'Apuntar algo en la compra', Icon: CartIcon },
   { href: '/inventory', label: 'Ver el inventario', Icon: BoxIcon },
   { href: '/account', label: 'Ver mi cuenta', Icon: UserIcon },
+  { href: '/tasks?new=1', label: 'Apuntar una tarea', Icon: TasksIcon },
 ];
 
 interface HomeData {
@@ -28,6 +31,8 @@ interface HomeData {
   pending: ShoppingItem[];
   mealTypes: MealType[];
   members: Member[];
+  low: InventoryItem[];
+  tasks: Task[];
 }
 
 export default function HomePage() {
@@ -41,19 +46,21 @@ export default function HomePage() {
     const today = new Date();
     const dateKey = formatDateKey(today);
     try {
-      const [meals, pending, mealTypes, members] = await Promise.all([
+      const [meals, pending, mealTypes, members, inventory, tasks] = await Promise.all([
         api.meals.list(dateKey, dateKey),
         api.shopping.list(false),
         api.mealTypes.list(),
         api.members.list(),
+        api.inventory.list(),
+        api.tasks.list(dateKey),
       ]);
-      setData({ today, meals: mealsForDay(meals, dateKey), pending, mealTypes, members });
+      setData({ today, meals: mealsForDay(meals, dateKey), pending, mealTypes, members, low: lowStock(inventory), tasks: dueForToday(tasks, user.id, dateKey) });
       setLoadError(null);
     } catch (fetchError) {
       setLoadError(`No se pudo cargar el inicio: ${errorMessage(fetchError)}`);
     }
     setLoading(false);
-  }, []);
+  }, [user.id]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- state is only set after the await
@@ -118,6 +125,46 @@ export default function HomePage() {
                 Abrir la lista de la compra
               </Link>
             </section>
+
+            {data.low.length > 0 && (
+              <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
+                <div className="flex items-center gap-3">
+                  <BoxIcon size={26} />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[17px] font-semibold leading-snug">
+                      {data.low.length === 1 ? '1 ingrediente se acaba' : `${data.low.length} ingredientes se acaban`}
+                    </h2>
+                    <p className="break-words text-sm text-muted">
+                      {data.low.slice(0, 3).map((item) => item.ingredient_name).join(', ')}
+                      {data.low.length > 3 && ` y ${data.low.length - 3} más`}
+                    </p>
+                  </div>
+                </div>
+                <Link href="/inventory?filter=low" className={secondaryButtonClass}>
+                  Ver lo que se acaba
+                </Link>
+              </section>
+            )}
+
+            {data.tasks.length > 0 && (
+              <section className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
+                <div className="flex items-center gap-3">
+                  <TasksIcon size={26} />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[17px] font-semibold leading-snug">
+                      {data.tasks.length === 1 ? '1 tarea tuya para hoy' : `${data.tasks.length} tareas tuyas para hoy`}
+                    </h2>
+                    <p className="break-words text-sm text-muted">
+                      {data.tasks.slice(0, 2).map((task) => task.title).join(', ')}
+                      {data.tasks.length > 2 && ` y ${data.tasks.length - 2} más`}
+                    </p>
+                  </div>
+                </div>
+                <Link href="/tasks" className={secondaryButtonClass}>
+                  Ver mis tareas
+                </Link>
+              </section>
+            )}
           </>
         )}
 

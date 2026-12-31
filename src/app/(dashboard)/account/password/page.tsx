@@ -75,6 +75,9 @@ export default function PasswordPage() {
               )}
             </div>
           ))}
+          <p className="text-[15px] text-muted">
+            Si entraste con una contraseña temporal, cámbiala aquí por una que solo sepas tú.
+          </p>
           <p className="text-[15px] text-muted">Al cambiarla se cerrará la sesión en tus otros dispositivos.</p>
           {saved && <p role="status" className="font-semibold text-success">Contraseña cambiada</p>}
         </div>

@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { ConfirmDialog, FormDialog, LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { AddButton, FloatingAddButton } from '@/components/AddButton';
-import { MinusIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/Icons';
+import { CartIcon, MinusIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/Icons';
 import { PageFooter, TopBar } from '@/components/Shell';
 import {
   cardClass,
@@ -12,14 +12,25 @@ import {
   fieldClass,
   iconButtonClass,
   labelClass,
+  pillClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
-import { stepQuantity } from '@/lib/inventory';
+import { formatDateKey } from '@/lib/dates';
+import { isLow, isPendingInList, lowStock, stepQuantity } from '@/lib/inventory';
+import { newShoppingRow } from '@/lib/shopping';
 import { UNITS } from '@/lib/units';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { type InventoryItem } from '@/types';
+
+const emptyForm = {
+  ingredient_name: '',
+  quantity: 0,
+  unit: 'unidades',
+  warnWhenLow: false,
+  minQuantity: 1,
+};
 
 export default function InventoryPage() {
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -31,11 +42,11 @@ export default function InventoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
-    ingredient_name: '',
-    quantity: 0,
-    unit: 'unidades',
-  });
+  const [formData, setFormData] = useState(emptyForm);
+  const [lowOnly, setLowOnly] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Ids being sent to the shopping list, so a double tap cannot add one twice.
+  const adding = useRef(new Set<number>());
 
   // Stepper writes go out one at a time, so quick taps reach the server in order.
   const writes = useRef({ queue: Promise.resolve(), pending: 0, version: 0 });
@@ -61,6 +72,20 @@ export default function InventoryPage() {
 
   useAutoRefresh(loadItems);
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('filter') !== 'low') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only known in the browser
+    setLowOnly(true);
+    // Dropped from the address so a reload does not undo a later "Todo".
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -68,6 +93,7 @@ export default function InventoryPage() {
       ingredient_name: formData.ingredient_name,
       quantity: formData.quantity,
       unit: formData.unit,
+      min_quantity: formData.warnWhenLow ? formData.minQuantity : null,
     };
     try {
       if (editingItem) {
@@ -83,7 +109,7 @@ export default function InventoryPage() {
 
     setShowForm(false);
     setEditingItem(null);
-    setFormData({ ingredient_name: '', quantity: 0, unit: 'unidades' });
+    setFormData(emptyForm);
     loadItems();
   };
 
@@ -93,6 +119,8 @@ export default function InventoryPage() {
       ingredient_name: item.ingredient_name,
       quantity: item.quantity,
       unit: item.unit,
+      warnWhenLow: item.min_quantity !== null,
+      minQuantity: item.min_quantity ?? emptyForm.minQuantity,
     });
     setShowForm(true);
   };
@@ -129,9 +157,28 @@ export default function InventoryPage() {
     });
   };
 
+  const addToShoppingList = async (item: InventoryItem) => {
+    if (adding.current.has(item.id)) return;
+    adding.current.add(item.id);
+    const name = item.ingredient_name;
+    setNotice(null);
+    try {
+      // Read now: someone else may have added it a moment ago.
+      if (isPendingInList(name, await api.shopping.list(false))) {
+        setNotice(`${name} ya estaba en la lista de la compra.`);
+      } else {
+        await api.shopping.add([{ ...newShoppingRow(name, formatDateKey(new Date())), unit: item.unit }]);
+        setNotice(`${name} añadido a la compra.`);
+      }
+    } catch (addError) {
+      setError(`No se pudo añadir a la compra: ${errorMessage(addError)}`);
+    }
+    adding.current.delete(item.id);
+  };
+
   const openAddForm = () => {
     setEditingItem(null);
-    setFormData({ ingredient_name: '', quantity: 0, unit: 'unidades' });
+    setFormData(emptyForm);
     setShowForm(true);
   };
 
@@ -140,7 +187,10 @@ export default function InventoryPage() {
     setEditingItem(null);
   };
 
-  const filteredItems = items.filter((item) =>
+  const lowCount = lowStock(items).length;
+  // With nothing running low the filter is hidden, so it cannot stay applied.
+  const showLowOnly = lowOnly && lowCount > 0;
+  const filteredItems = (showLowOnly ? lowStock(items) : items).filter((item) =>
     item.ingredient_name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -176,6 +226,17 @@ export default function InventoryPage() {
           />
         </label>
 
+        {lowCount > 0 && (
+          <div role="group" aria-label="Filtrar inventario" className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setLowOnly(false)} aria-pressed={!showLowOnly} className={pillClass(!showLowOnly)}>
+              Todo
+            </button>
+            <button type="button" onClick={() => setLowOnly(true)} aria-pressed={showLowOnly} className={pillClass(showLowOnly)}>
+              Se acaba ({lowCount})
+            </button>
+          </div>
+        )}
+
         {!loadError && filteredItems.length === 0 && (
           <div className="py-12 text-center">
             <h2 className="font-display text-2xl font-bold">{searchQuery ? 'No encontrado' : 'Inventario vacío'}</h2>
@@ -188,47 +249,62 @@ export default function InventoryPage() {
         {filteredItems.length > 0 && (
           <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 xl:grid-cols-3">
             {filteredItems.map((item) => (
-              <li key={item.id} className={`${cardClass} flex min-h-14 items-center gap-1 py-1.5 pl-3.5 pr-1`}>
-                <button
-                  type="button"
-                  onClick={() => handleEdit(item)}
-                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-left"
-                >
-                  <span className="w-full truncate font-semibold leading-tight">{item.ingredient_name}</span>
-                  {item.quantity === 0 ? (
-                    <span className="text-[13px] font-bold text-danger">Agotado</span>
-                  ) : (
-                    <span className="w-full truncate text-sm text-muted">{item.unit}</span>
-                  )}
-                </button>
-                <div className="flex flex-none items-center rounded-[14px] border border-line">
+              <li key={item.id} className={`${cardClass} flex flex-col justify-center`}>
+                <div className="flex min-h-14 items-center gap-1 py-1.5 pl-3.5 pr-1">
                   <button
                     type="button"
-                    onClick={() => changeQuantity(item, -1)}
-                    disabled={item.quantity === 0}
-                    aria-label={`Quitar uno de ${item.ingredient_name}`}
-                    className={iconButtonClass}
+                    onClick={() => handleEdit(item)}
+                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-left"
                   >
-                    <MinusIcon />
+                    <span className="w-full truncate font-semibold leading-tight">{item.ingredient_name}</span>
+                    {item.quantity === 0 ? (
+                      <span className="text-[13px] font-bold text-danger">Agotado</span>
+                    ) : isLow(item) ? (
+                      <span className="text-[13px] font-bold text-accent">Se acaba</span>
+                    ) : (
+                      <span className="w-full truncate text-sm text-muted">{item.unit}</span>
+                    )}
                   </button>
-                  <span className="min-w-7 text-center font-bold">{item.quantity.toLocaleString('es-ES')}</span>
+                  <div className="flex flex-none items-center rounded-[14px] border border-line">
+                    <button
+                      type="button"
+                      onClick={() => changeQuantity(item, -1)}
+                      disabled={item.quantity === 0}
+                      aria-label={`Quitar uno de ${item.ingredient_name}`}
+                      className={iconButtonClass}
+                    >
+                      <MinusIcon />
+                    </button>
+                    <span className="min-w-7 text-center font-bold">{item.quantity.toLocaleString('es-ES')}</span>
+                    <button
+                      type="button"
+                      onClick={() => changeQuantity(item, 1)}
+                      aria-label={`Añadir uno a ${item.ingredient_name}`}
+                      className={iconButtonClass}
+                    >
+                      <PlusIcon size={18} />
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => changeQuantity(item, 1)}
-                    aria-label={`Añadir uno a ${item.ingredient_name}`}
-                    className={iconButtonClass}
+                    onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
+                    aria-label={`Eliminar ${item.ingredient_name}`}
+                    className={`text-danger ${iconButtonClass}`}
                   >
-                    <PlusIcon size={18} />
+                    <TrashIcon />
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
-                  aria-label={`Eliminar ${item.ingredient_name}`}
-                  className={`text-danger ${iconButtonClass}`}
-                >
-                  <TrashIcon />
-                </button>
+                {isLow(item) && (
+                  <button
+                    type="button"
+                    onClick={() => addToShoppingList(item)}
+                    aria-label={`Añadir ${item.ingredient_name} a la compra`}
+                    className="flex min-h-11 items-center gap-2 rounded-b-2xl border-t border-soft px-3.5 text-sm font-bold text-primary hover:bg-tint"
+                  >
+                    <CartIcon size={18} />
+                    Añadir a la compra
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -236,6 +312,15 @@ export default function InventoryPage() {
       </div>
 
       <FloatingAddButton label="Añadir ingrediente" onClick={openAddForm} />
+
+      {/* Always mounted so screen readers announce the text when it changes. */}
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-24 z-20 flex justify-center lg:bottom-6">
+        {notice && (
+          <p className="max-w-sm break-words rounded-2xl border border-primary bg-tint px-4 py-3 text-center text-[15px] font-semibold shadow-lg shadow-ink/20">
+            {notice}
+          </p>
+        )}
+      </div>
 
       {showForm && (
         <FormDialog title={editingItem ? 'Editar ingrediente' : 'Añadir ingrediente'} onClose={closeForm}>
@@ -281,6 +366,36 @@ export default function InventoryPage() {
                 </select>
               </div>
             </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="flex min-h-12 cursor-pointer items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={formData.warnWhenLow}
+                    onChange={(e) => setFormData({ ...formData, warnWhenLow: e.target.checked })}
+                    className="h-6 w-6 flex-none accent-primary"
+                  />
+                  <span className="min-w-0 flex-1">
+                    Avisarme cuando quede{' '}
+                    {Number.isNaN(formData.minQuantity) ? 'poco' : `${formData.minQuantity.toLocaleString('es-ES')} o menos`}
+                  </span>
+                </label>
+                {formData.warnWhenLow && (
+                  <div>
+                    <label htmlFor="min_quantity" className={labelClass}>Cantidad mínima</label>
+                    <input
+                      id="min_quantity"
+                      type="number"
+                      value={Number.isNaN(formData.minQuantity) ? '' : formData.minQuantity}
+                      onChange={(e) => setFormData({ ...formData, minQuantity: parseFloat(e.target.value) })}
+                      min="0"
+                      step="any"
+                      required
+                      className={fieldClass}
+                    />
+                  </div>
+                )}
+              </div>
 
               {editingItem && (
                 <button

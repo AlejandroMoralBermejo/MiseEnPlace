@@ -45,6 +45,8 @@ export const CalendarIcon = ({ size = 22 }: IconProps) => <Icon path="M4 6h16v14
 export const BoxIcon = ({ size = 22 }: IconProps) => <Icon path="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8" size={size} />;
 export const CartIcon = ({ size = 22 }: IconProps) => <Icon path="M3 4h2l2.5 12h10L20 8H6.5M9 20h.01M16 20h.01" size={size} />;
 export const UserIcon = ({ size = 22 }: IconProps) => <Icon path="M20 21a8 8 0 0 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8" size={size} />;
+export const UsersIcon = ({ size = 22 }: IconProps) => <Icon path="M16 21a7 7 0 0 0-14 0M9 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21a6 6 0 0 0-4-5.7M16 5.2a4 4 0 0 1 0 7.6" size={size} />;
+export const TasksIcon = ({ size = 22 }: IconProps) => <Icon path="M4 6l2 2 3-4M4 16l2 2 3-4M13 7h8M13 17h8" size={size} />;
 export const LockIcon = () => <Icon path="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" size={22} />;
 export const DownloadIcon = () => <Icon path="M12 4v11M7 11l5 5 5-5M5 20h14" size={22} />;
 export const SignOutIcon = () => <Icon path="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" size={22} />;

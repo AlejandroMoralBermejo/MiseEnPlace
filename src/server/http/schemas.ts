@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { STORE_COLOR_VALUES } from '../../lib/stores';
+import { TASK_REPEATS } from '../../lib/tasks';
 
 // Postgres rejects NUL characters in text.
 const clean = (max: number) =>
@@ -38,6 +39,16 @@ export const registerSchema = z.object({
 
 export const accountSchema = z.object({ full_name: name });
 
+export const houseSchema = z.object({ name });
+
+export const houseMemberSchema = z.object({
+  full_name: name,
+  email: z.string().trim().max(254).pipe(z.email('El correo no es válido')),
+  password: newPassword,
+});
+
+export const houseMemberPasswordSchema = z.object({ password: newPassword });
+
 export const passwordSchema = z.object({ current_password: z.string().max(200), new_password: newPassword });
 
 export const mealSchema = z.object({
@@ -54,7 +65,13 @@ export const mealSchema = z.object({
 
 export const mealRangeSchema = z.object({ from: isoDate, to: isoDate });
 
-export const inventorySchema = z.object({ ingredient_name: name, quantity, unit });
+export const inventorySchema = z.object({
+  ingredient_name: name,
+  quantity,
+  unit,
+  // Omitted keeps the stored minimum; null removes the warning.
+  min_quantity: quantity.nullable().optional(),
+});
 
 const serialId = z.number().int().min(1).max(2_147_483_647);
 
@@ -99,3 +116,27 @@ export const shoppingPatchSchema = z
   .object({ ...shoppingFields, purchased: z.boolean() })
   .partial()
   .refine((patch) => Object.keys(patch).length > 0, 'No hay nada que cambiar');
+
+// The caller's local day: no time zone is more than a day away from UTC, plus a day of clock drift.
+const clientToday = isoDate.refine(
+  (value) => Math.abs(Date.parse(`${value}T00:00:00Z`) - Date.now()) < 3 * 86_400_000,
+  'La fecha de tu dispositivo no es correcta'
+);
+
+const taskFields = {
+  title: name,
+  assignee_id: z.guid().nullable(),
+  due_date: isoDate.nullable(),
+  repeat: z.enum(TASK_REPEATS),
+};
+
+export const taskCreateSchema = z.object(taskFields);
+
+export const taskPatchSchema = z
+  .object(taskFields)
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, 'No hay nada que cambiar');
+
+export const taskListSchema = z.object({ today: clientToday });
+
+export const taskCompleteSchema = z.object({ today: clientToday });

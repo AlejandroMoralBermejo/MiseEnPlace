@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BoxIcon, CalendarIcon, CartIcon, CloseIcon, HomeIcon, Logo, SignOutIcon, UserIcon } from '@/components/Icons';
+import { BoxIcon, CalendarIcon, CartIcon, CloseIcon, HomeIcon, Logo, SignOutIcon, TasksIcon, UserIcon, UsersIcon } from '@/components/Icons';
 import { Avatar } from '@/components/Avatar';
 import { MENU_ID, useShell } from '@/components/Shell';
 import { iconButtonClass } from '@/components/ui';
@@ -14,8 +14,12 @@ const mainLinks = [
   { href: '/calendar', label: 'Calendario', Icon: CalendarIcon },
   { href: '/shopping', label: 'Compras', Icon: CartIcon },
   { href: '/inventory', label: 'Inventario', Icon: BoxIcon },
+  { href: '/tasks', label: 'Tareas', Icon: TasksIcon },
 ];
-const accountLinks = [{ href: '/account', label: 'Mi cuenta', Icon: UserIcon }];
+const accountLinks = [
+  { href: '/account', label: 'Mi cuenta', Icon: UserIcon },
+  { href: '/house', label: 'Casa', Icon: UsersIcon },
+];
 
 function MenuLinks({ links, onNavigate }: { links: typeof mainLinks; onNavigate?: () => void }) {
   const pathname = usePathname();

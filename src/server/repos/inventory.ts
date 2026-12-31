@@ -6,6 +6,7 @@ export interface InventoryInput {
   ingredient_name: string;
   quantity: number;
   unit: string;
+  min_quantity?: number | null;
 }
 
 export function toInventoryItem(row: typeof inventory.$inferSelect) {
@@ -14,6 +15,7 @@ export function toInventoryItem(row: typeof inventory.$inferSelect) {
     ingredient_name: row.ingredientName,
     quantity: row.quantity,
     unit: row.unit,
+    min_quantity: row.minQuantity,
     updated_at: row.updatedAt.toISOString(),
   };
 }
@@ -22,6 +24,8 @@ const toValues = (input: InventoryInput) => ({
   ingredientName: input.ingredient_name,
   quantity: input.quantity,
   unit: input.unit,
+  // Drizzle skips undefined: an update leaves the column alone and an insert gets null.
+  minQuantity: input.min_quantity,
 });
 
 const byId = (tenantId: string, id: number) => and(eq(inventory.tenantId, tenantId), eq(inventory.id, id));

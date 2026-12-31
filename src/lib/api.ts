@@ -1,5 +1,7 @@
 import type { SessionUser } from '@/server/auth/types';
+import type { House, HouseMember } from '@/lib/house';
 import { type InventoryItem, type Meal, type MealType, type Member, type ShoppingItem, type Store } from '@/types';
+import type { Task } from '@/types';
 
 const NETWORK_ERROR = 'No se pudo conectar con el servidor. Revisa tu conexión.';
 const RESPONSE_ERROR = 'El servidor no respondió correctamente. Inténtalo de nuevo.';
@@ -18,13 +20,16 @@ export class ApiError extends Error {
 export const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : RESPONSE_ERROR);
 
 export type MealInput = Pick<Meal, 'name' | 'ingredients' | 'preparation' | 'date' | 'meal_type_id' | 'responsible_id'>;
-export type InventoryInput = Pick<InventoryItem, 'ingredient_name' | 'quantity' | 'unit'>;
+export type InventoryInput = Pick<InventoryItem, 'ingredient_name' | 'quantity' | 'unit'> &
+  Partial<Pick<InventoryItem, 'min_quantity'>>;
 export type ShoppingInput = Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'date'>;
 export type ShoppingPatch = Partial<
   Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'purchased'>
 >;
 
 export type StoreInput = Pick<Store, 'name' | 'color'>;
+export type TaskInput = Pick<Task, 'title' | 'assignee_id' | 'due_date' | 'repeat'>;
+export type HouseMemberInput = { full_name: string; email: string; password: string };
 
 export function buildUrl(path: string, params: Record<string, string | boolean> = {}): string {
   const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString();
@@ -86,6 +91,14 @@ export const api = {
   members: {
     list: () => request<Member[]>('GET', '/api/members'),
   },
+  house: {
+    get: () => request<House>('GET', '/api/house'),
+    rename: (name: string) => request<void>('PATCH', '/api/house', { body: { name } }),
+    addMember: (member: HouseMemberInput) => request<HouseMember>('POST', '/api/house/members', { body: member }),
+    setMemberPassword: (id: string, password: string) =>
+      request<void>('POST', `/api/house/members/${encodeURIComponent(id)}/password`, { body: { password } }),
+    removeMember: (id: string) => request<void>('DELETE', `/api/house/members/${encodeURIComponent(id)}`),
+  },
   mealTypes: {
     list: () => request<MealType[]>('GET', '/api/meal-types'),
   },
@@ -112,6 +125,16 @@ export const api = {
     purchase: () => request<{ count: number }>('POST', '/api/shopping/purchase'),
     bulk: (action: 'purchase' | 'delete', ids: number[]) =>
       request<{ count: number }>('POST', '/api/shopping/bulk', { body: { action, ids } }),
+  },
+  tasks: {
+    list: (today: string) => request<Task[]>('GET', '/api/tasks', { params: { today } }),
+    create: (task: TaskInput) => request<Task>('POST', '/api/tasks', { body: task }),
+    update: (id: string, patch: Partial<TaskInput>) =>
+      request<Task>('PATCH', `/api/tasks/${encodeURIComponent(id)}`, { body: patch }),
+    remove: (id: string) => request<void>('DELETE', `/api/tasks/${encodeURIComponent(id)}`),
+    complete: (id: string, today: string) =>
+      request<Task>('POST', `/api/tasks/${encodeURIComponent(id)}/complete`, { body: { today } }),
+    uncomplete: (id: string) => request<Task>('DELETE', `/api/tasks/${encodeURIComponent(id)}/complete`),
   },
   stores: {
     list: () => request<Store[]>('GET', '/api/stores'),

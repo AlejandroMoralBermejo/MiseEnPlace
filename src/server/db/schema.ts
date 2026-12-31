@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { STORE_COLORS } from '../../lib/stores';
+import { TASK_REPEATS } from '../../lib/tasks';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -94,6 +96,8 @@ export const inventory = pgTable(
     ingredientName: text('ingredient_name').notNull(),
     quantity: doublePrecision('quantity').notNull().default(0),
     unit: text('unit').notNull(),
+    /** Stock at or below this is "running low". Null means no warning. */
+    minQuantity: doublePrecision('min_quantity'),
     updatedAt: timestamptz('updated_at'),
   },
   (t) => [index('inventory_tenant_id_idx').on(t.tenantId)]
@@ -130,4 +134,33 @@ export const shoppingList = pgTable(
     createdAt: timestamptz('created_at'),
   },
   (t) => [index('shopping_list_tenant_id_idx').on(t.tenantId)]
+);
+
+const userRef = (name: string) => uuid(name).references(() => users.id, { onDelete: 'set null' });
+
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    title: text('title').notNull(),
+    /** Null means anyone. */
+    assigneeId: userRef('assignee_id'),
+    dueDate: date('due_date', { mode: 'string' }),
+    repeat: text('repeat', { enum: [...TASK_REPEATS] }).notNull().default('none'),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    /** The day it was ticked, in the time zone of whoever ticked it. */
+    doneOn: date('done_on', { mode: 'string' }),
+    doneBy: userRef('done_by'),
+    /** True when ticking it gave it its assignee, so un-ticking takes that back. */
+    claimed: boolean('claimed').notNull().default(false),
+    /** The occurrence that ticking this repeating task created. */
+    nextTaskId: uuid('next_task_id').references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
+    createdBy: userRef('created_by'),
+    createdAt: timestamptz('created_at'),
+  },
+  (t) => [
+    index('tasks_tenant_id_done_on_idx').on(t.tenantId, t.doneOn),
+    check('tasks_repeat_check', sql`${t.repeat} in (${sql.raw(TASK_REPEATS.map((r) => `'${r}'`).join(', '))})`),
+  ]
 );

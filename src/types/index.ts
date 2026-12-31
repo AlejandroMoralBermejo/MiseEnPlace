@@ -26,6 +26,8 @@ export interface InventoryItem {
   ingredient_name: string;
   quantity: number;
   unit: string;
+  /** Running low at or below this quantity. Null means no warning. */
+  min_quantity: number | null;
   updated_at: string;
 }
 
@@ -69,4 +71,19 @@ export interface Store {
   id: number;
   name: string;
   color: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  /** Null means anyone. */
+  assignee_id: string | null;
+  due_date: string | null;
+  repeat: 'none' | 'daily' | 'weekly' | 'monthly';
+  done_at: string | null;
+  /** The day it was ticked, as seen by whoever ticked it. */
+  done_on: string | null;
+  done_by: string | null;
+  created_by: string | null;
+  created_at: string;
 }
