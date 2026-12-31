@@ -2,137 +2,161 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
-import {
-  LoadingScreen,
-  fieldClass,
-  labelClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-} from '@/components/Dialog';
+import Link from 'next/link';
+import { Avatar } from '@/components/Avatar';
+import { LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
+import { ChevronRightIcon, DownloadIcon, LockIcon, SignOutIcon } from '@/components/Icons';
+import { TopBar } from '@/components/Shell';
+import { cardClass, dangerOutlineButtonClass, fieldClass, labelClass, primaryButtonClass } from '@/components/ui';
 import { cleanName } from '@/lib/format';
 import { promptInstall, useInstallMode } from '@/lib/useInstallPrompt';
+import { api, errorMessage } from '@/lib/api';
+import type { SessionUser } from '@/server/auth/types';
+
+const rowClass = 'flex min-h-[60px] w-full items-center gap-3.5 px-3.5 py-2 text-left font-semibold hover:bg-tint';
 
 export default function AccountPage() {
-  const [userId, setUserId] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [profile, setProfile] = useState<SessionUser | null>(null);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const installMode = useInstallMode();
   const router = useRouter();
-  const supabase = createClient();
 
   useEffect(() => {
     const loadProfile = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data: profile, error: fetchError } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .maybeSingle();
-      if (fetchError) setError(`No se pudo cargar tu nombre: ${fetchError.message}`);
-      setUserId(user.id);
-      setName(profile?.full_name || user.user_metadata?.full_name || '');
+      try {
+        const { user } = await api.auth.me();
+        setName(user.full_name);
+        setProfile(user);
+      } catch (fetchError) {
+        setError(`No se pudo cargar tu nombre: ${errorMessage(fetchError)}`);
+      }
       setLoading(false);
     };
     loadProfile();
-  }, [supabase]);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullName = cleanName(name);
-    if (!userId || !fullName) return;
+    if (!fullName) return;
     setSaving(true);
     setSaved(false);
     setError(null);
 
-    // RLS reports a blocked update as zero rows, not as an error.
-    const { data: rows, error: profileError } = await supabase
-      .from('profiles')
-      .update({ full_name: fullName })
-      .eq('id', userId)
-      .select('id');
-    if (profileError || !rows?.length) {
-      setError(`No se pudo guardar el nombre${profileError ? `: ${profileError.message}` : '. Falta permiso en la base de datos.'}`);
+    try {
+      await api.account.update(fullName);
+    } catch (saveError) {
+      setError(`No se pudo guardar el nombre: ${errorMessage(saveError)}`);
       setSaving(false);
       return;
     }
 
-    // Keeps the name in the session, which the sidebar reads, in step with the profile.
-    const { error: sessionError } = await supabase.auth.updateUser({ data: { full_name: fullName } });
-    if (sessionError) setError(`Nombre guardado, pero no se pudo actualizar la sesión: ${sessionError.message}`);
-
     setName(fullName);
-    setSaved(!sessionError);
+    setProfile((prev) => prev && { ...prev, full_name: fullName });
+    setSaved(true);
     setSaving(false);
+    // Re-renders the server layout so the sidebar shows the new name.
+    router.refresh();
   };
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    try {
+      await api.auth.logout();
+    } catch (signOutError) {
+      setError(`No se pudo cerrar sesión: ${errorMessage(signOutError)}`);
+      return;
+    }
     router.push('/login');
     router.refresh();
   };
 
   if (loading) {
-    return <LoadingScreen label="Cargando..." />;
+    return <LoadingScreen title="Mi cuenta" label="Cargando..." />;
   }
 
+  const displayName = profile?.full_name || profile?.email || '';
+  const canInstall = installMode && installMode !== 'installed';
+
   return (
-    <div className="flex flex-col gap-7 p-4 lg:max-w-xl lg:p-7">
+    <div className="flex min-h-dvh flex-col">
+      <TopBar title="Mi cuenta" />
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
-      <h1 className="font-display text-[40px] font-extrabold leading-none tracking-tight lg:text-[44px]">
-        Mi usuario
-      </h1>
+      <div className="flex w-full flex-1 flex-col gap-3.5 px-4 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] pt-1 lg:max-w-xl lg:px-7 lg:pt-4">
+        {profile && (
+          <div className="flex items-center gap-3.5 py-1">
+            <Avatar name={displayName} large />
+            <div className="min-w-0 flex-1">
+              <p className="break-words font-display text-2xl font-bold leading-tight">{displayName}</p>
+              <p className="truncate text-sm text-muted">{profile.email}</p>
+            </div>
+          </div>
+        )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <div>
-          <label htmlFor="full-name" className={labelClass}>Tu nombre</label>
-          <input
-            id="full-name"
-            type="text"
-            autoComplete="name"
-            value={name}
-            onChange={(e) => { setName(e.target.value); setSaved(false); }}
-            required
-            className={fieldClass}
-          />
+        <form onSubmit={handleSubmit} className={`${cardClass} flex flex-col gap-3 px-4 py-3.5`}>
+          <div>
+            <label htmlFor="full-name" className={labelClass}>Tu nombre</label>
+            <input
+              id="full-name"
+              type="text"
+              autoComplete="name"
+              value={name}
+              onChange={(e) => { setName(e.target.value); setSaved(false); }}
+              required
+              className={fieldClass}
+            />
+          </div>
+          <button type="submit" disabled={saving || !cleanName(name)} className={primaryButtonClass}>
+            {saving ? 'Guardando...' : 'Guardar nombre'}
+          </button>
+          {saved && <p role="status" className="text-sm font-semibold text-success">Nombre guardado</p>}
+        </form>
+
+        <div className={`${cardClass} divide-y divide-soft overflow-hidden`}>
+          <Link href="/account/password" className={rowClass}>
+            <LockIcon />
+            <span className="min-w-0 flex-1">Cambiar contraseña</span>
+            <ChevronRightIcon size={18} />
+          </Link>
+          {canInstall && (
+            <div>
+              <button
+                type="button"
+                onClick={installMode === 'prompt' ? promptInstall : () => setShowInstallHelp((shown) => !shown)}
+                aria-expanded={installMode === 'prompt' ? undefined : showInstallHelp}
+                className={rowClass}
+              >
+                <DownloadIcon />
+                <span className="min-w-0 flex-1">
+                  <span className="block">Instalar app</span>
+                  <span className="block text-sm font-normal text-muted">Ábrela desde la pantalla de inicio</span>
+                </span>
+                <ChevronRightIcon size={18} />
+              </button>
+              {showInstallHelp && installMode === 'ios' && (
+                <p className="px-3.5 pb-3 text-[15px] text-muted">
+                  En Safari, pulsa <strong className="text-ink">Compartir</strong> y luego{' '}
+                  <strong className="text-ink">Añadir a pantalla de inicio</strong>.
+                </p>
+              )}
+              {showInstallHelp && installMode === 'manual' && (
+                <p className="px-3.5 pb-3 text-[15px] text-muted">
+                  Abre el menú del navegador y pulsa <strong className="text-ink">Instalar app</strong> o{' '}
+                  <strong className="text-ink">Añadir a pantalla de inicio</strong>.
+                </p>
+              )}
+            </div>
+          )}
         </div>
-        <button type="submit" disabled={saving || !cleanName(name)} className={primaryButtonClass}>
-          {saving ? 'Guardando...' : 'Guardar nombre'}
-        </button>
-        {saved && <p role="status" className="text-sm font-medium text-success">Nombre guardado</p>}
-      </form>
 
-      {installMode && installMode !== 'installed' && (
-        <section className="flex flex-col gap-2 border-t border-line pt-6">
-          <h2 className="font-display text-xl font-extrabold">Instalar app</h2>
-          {installMode === 'prompt' && (
-            <button type="button" onClick={promptInstall} className={primaryButtonClass}>
-              Instalar app
-            </button>
-          )}
-          {installMode === 'ios' && (
-            <p className="text-muted">
-              En Safari, pulsa <strong className="text-ink">Compartir</strong> y luego{' '}
-              <strong className="text-ink">Añadir a pantalla de inicio</strong>.
-            </p>
-          )}
-          {installMode === 'manual' && (
-            <p className="text-muted">
-              Abre el menú del navegador y pulsa <strong className="text-ink">Instalar app</strong> o{' '}
-              <strong className="text-ink">Añadir a pantalla de inicio</strong>.
-            </p>
-          )}
-        </section>
-      )}
-
-      <div className="border-t border-line pt-6">
-        <button type="button" onClick={handleSignOut} className={`w-full ${secondaryButtonClass}`}>
+        <button type="button" onClick={handleSignOut} className={`mt-auto ${dangerOutlineButtonClass}`}>
+          <SignOutIcon />
           Cerrar sesión
         </button>
       </div>

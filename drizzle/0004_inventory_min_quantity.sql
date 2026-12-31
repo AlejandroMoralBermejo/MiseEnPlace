@@ -1,0 +1,1 @@
+ALTER TABLE "inventory" ADD COLUMN "min_quantity" double precision;

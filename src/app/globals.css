@@ -1,16 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --ground: #0f3440;
-  --surface: #17444f;
-  --ink: #f2f2e8;
-  --muted: #c4d6d8;
-  --line: #62919b;
-  --primary: #f2b632;
-  --on-primary: #0f3440;
-  --accent: #f7c873;
-  --danger: #ffb3a8;
-  --success: #a5e2c0;
+  --ground: #f2f5fb;
+  --surface: #ffffff;
+  --ink: #14203a;
+  --muted: #48546f;
+  --line: #7381a0;
+  --soft: #dce3f0;
+  --tint: #e3e9fb;
+  --primary: #2747d8;
+  --on-primary: #ffffff;
+  --accent: #c2470a;
+  --danger: #b3261e;
+  --danger-tint: #fbe3e0;
+  --success: #17703f;
 }
 
 @theme inline {
@@ -19,22 +22,25 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-tint: var(--tint);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-accent: var(--accent);
   --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
   --color-success: var(--success);
-  --color-meal-1: #f2b632;
-  --color-meal-2: #f2ae93;
-  --color-meal-3: #a5d0e6;
-  --color-meal-4: #bfe3b4;
-  --color-meal-5: #e2bbd6;
-  --font-sans: var(--font-figtree);
-  --font-display: var(--font-bricolage);
+  --color-meal-1: #fbd98a;
+  --color-meal-2: #fbc4b0;
+  --color-meal-3: #bcd6f7;
+  --color-meal-4: #c3e6c4;
+  --color-meal-5: #e3c8ec;
+  --font-sans: var(--font-jakarta);
+  --font-display: var(--font-outfit);
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {

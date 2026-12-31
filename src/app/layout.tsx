@@ -1,16 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Figtree } from "next/font/google";
+import { Outfit, Plus_Jakarta_Sans } from "next/font/google";
 import { InstallPromptCapture } from "@/components/InstallPromptCapture";
 import "./globals.css";
 
-const figtree = Figtree({
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-figtree",
+  variable: "--font-jakarta",
 });
 
-const bricolage = Bricolage_Grotesque({
+const outfit = Outfit({
   subsets: ["latin"],
-  variable: "--font-bricolage",
+  variable: "--font-outfit",
 });
 
 export const metadata: Metadata = {
@@ -20,13 +20,13 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "MiseEnPlace",
-    statusBarStyle: "black",
+    statusBarStyle: "default",
   },
 };
 
 export const viewport: Viewport = {
   viewportFit: "cover",
-  themeColor: "#0f3440",
+  themeColor: "#f2f5fb",
 };
 
 export default function RootLayout({
@@ -36,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es">
-      <body className={`${figtree.variable} ${bricolage.variable} font-sans antialiased`}>
+      <body className={`${jakarta.variable} ${outfit.variable} font-sans antialiased`}>
         <InstallPromptCapture />
         {children}
       </body>

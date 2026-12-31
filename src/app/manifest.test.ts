@@ -6,10 +6,10 @@ import manifest from './manifest';
 describe('web app manifest', () => {
   const app = manifest();
 
-  it('opens as a standalone app on the calendar', () => {
+  it('opens as a standalone app on the home screen', () => {
     expect(app.name).toBe('MiseEnPlace');
     expect(app.short_name).toBe('MiseEnPlace');
-    expect(app.start_url).toBe('/calendar');
+    expect(app.start_url).toBe('/home');
     expect(app.display).toBe('standalone');
   });
 

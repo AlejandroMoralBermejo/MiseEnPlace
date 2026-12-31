@@ -33,3 +33,10 @@ yarn-error.log*
 next-env.d.ts
 # Local seed data with personal details
 scripts/seed-plan-javi.sql
+
+# env files (the repository is public)
+.env
+.env.*
+
+# Photos uploaded while developing
+/data/
