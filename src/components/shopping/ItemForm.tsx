@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { AddButton } from '@/components/AddButton';
 import { FormDialog } from '@/components/Dialog';
+import { PhotoField } from '@/components/PhotoField';
 import { PageFooter } from '@/components/Shell';
 import { fieldClass, labelClass, pillClass, primaryButtonClass, secondaryButtonClass } from '@/components/ui';
 import { NO_STORE_LABEL } from '@/lib/shopping';
 import { sortStores } from '@/lib/stores';
 import { UNITS } from '@/lib/units';
-import { type ShoppingFormData, type Store } from '@/types';
+import { type PhotoDraft, type ShoppingFormData, type Store } from '@/types';
 import { StorePill } from './StoreTag';
 
 export function ItemForm({
@@ -13,7 +15,10 @@ export function ItemForm({
   submitLabel,
   data,
   stores,
+  saving,
+  error,
   onChange,
+  onPhotoChange,
   onNewStore,
   onSubmit,
   onClose,
@@ -22,11 +27,18 @@ export function ItemForm({
   submitLabel: string;
   data: ShoppingFormData;
   stores: Store[];
+  /** Set while saving; says what is going on. */
+  saving: string | null;
+  /** Why the last save failed. */
+  error: string | null;
   onChange: (data: ShoppingFormData) => void;
+  /** Separate from `onChange`: it arrives later and must not undo what was typed meanwhile. */
+  onPhotoChange: (photo: PhotoDraft) => void;
   onNewStore: () => void;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
 }) {
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   return (
     <FormDialog title={title} onClose={onClose}>
       <form onSubmit={onSubmit} className="flex flex-1 flex-col">
@@ -95,6 +107,8 @@ export function ItemForm({
             </div>
           </div>
 
+          <PhotoField value={data} onChange={onPhotoChange} onBusyChange={setPreparingPhoto} disabled={!!saving} />
+
           <div>
             <label htmlFor="notes" className={labelClass}>Notas (opcional)</label>
             <input
@@ -108,10 +122,15 @@ export function ItemForm({
         </div>
 
         <PageFooter className="lg:rounded-b-3xl">
-          <button type="submit" className={primaryButtonClass}>
-            {submitLabel}
+          {error && (
+            <p role="alert" className="break-words text-sm font-medium text-danger">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={!!saving || preparingPhoto} className={primaryButtonClass}>
+            {saving ?? submitLabel}
           </button>
-          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+          <button type="button" onClick={onClose} disabled={!!saving} className={secondaryButtonClass}>
             Cancelar
           </button>
         </PageFooter>

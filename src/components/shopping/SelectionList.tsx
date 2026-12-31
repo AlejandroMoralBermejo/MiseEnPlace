@@ -1,3 +1,4 @@
+import { PhotoThumb } from '@/components/PhotoThumb';
 import { cardClass } from '@/components/ui';
 import { formatQuantity } from '@/lib/format';
 import { selectionState, type SelectionState, type StoreGroup } from '@/lib/shopping';
@@ -54,10 +55,11 @@ export function SelectionList({
             </label>
             <ul>
               {group.items.map((item) => (
-                <li key={item.id} className="border-t border-soft">
-                  <label
-                    className={`flex min-h-12 cursor-pointer items-center gap-3 px-3 py-1.5 ${selected.has(item.id) ? 'bg-tint' : ''}`}
-                  >
+                <li
+                  key={item.id}
+                  className={`flex items-center gap-1 border-t border-soft ${selected.has(item.id) ? 'bg-tint' : ''}`}
+                >
+                  <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-1.5">
                     <input
                       type="checkbox"
                       checked={selected.has(item.id)}
@@ -72,6 +74,12 @@ export function SelectionList({
                       </span>
                     </span>
                   </label>
+                  {/* Outside the label, so looking at the photo does not tick the item. */}
+                  {item.photo_id && (
+                    <span className="flex flex-none py-0.5 pr-3">
+                      <PhotoThumb id={item.photo_id} name={item.ingredient_name} />
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
@@ -6,6 +9,9 @@ import { GET as me } from '@/app/api/auth/me/route';
 import { POST as register } from '@/app/api/auth/register/route';
 import { DELETE as deleteMeal } from '@/app/api/meals/[id]/route';
 import { POST as createMeal } from '@/app/api/meals/route';
+import { GET as getPhoto } from '@/app/api/uploads/[id]/route';
+import { POST as uploadPhoto } from '@/app/api/uploads/route';
+import { MAX_UPLOAD_BYTES } from '@/lib/uploads';
 import { setDbForTests } from '../db/client';
 import { users } from '../db/schema';
 import { createTestDb } from '../testing/db';
@@ -167,5 +173,78 @@ describe('protected routes', () => {
 
     expect((await remove(created.id)).status).toBe(404);
     expect((await remove('not-a-uuid')).status).toBe(404);
+  });
+});
+
+describe('uploads', () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'uploads-'));
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    vi.stubEnv('UPLOAD_DIR', dir);
+  });
+
+  const upload = (body: BodyInit, headers: Record<string, string> = {}) =>
+    uploadPhoto(
+      new Request('http://app.test/api/uploads', {
+        method: 'POST',
+        headers: { host: 'app.test', ...headers },
+        body,
+        // Needed by Node for a streamed body.
+        ...{ duplex: 'half' },
+      }),
+      noParams
+    );
+  const fetchPhoto = (id: string) => getPhoto(post(undefined, {}, 'GET'), { params: Promise.resolve({ id }) });
+
+  it('needs a session and the same origin', async () => {
+    expect((await upload(jpeg)).status).toBe(401);
+    await signUp('origin@example.test');
+    expect((await upload(jpeg, { origin: 'https://evil.test' })).status).toBe(403);
+  });
+
+  it('serves a photo only to its own house, with the sniffed type', async () => {
+    await signUp('photos@example.test');
+    const created = await upload(jpeg, { 'content-type': 'text/html' });
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+
+    const served = await fetchPhoto(id);
+    expect(served.status).toBe(200);
+    expect(Object.fromEntries(served.headers)).toMatchObject({
+      'content-type': 'image/jpeg',
+      'content-disposition': 'inline; filename="foto.jpg"',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'private, max-age=31536000, immutable',
+    });
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(jpeg);
+
+    await signUp('neighbour@example.test');
+    expect((await fetchPhoto(id)).status).toBe(404);
+    expect((await fetchPhoto('not-an-id')).status).toBe(404);
+  });
+
+  it('refuses other content and anything over the limit, however it is declared', async () => {
+    await signUp('limits@example.test');
+    const big = new Uint8Array(MAX_UPLOAD_BYTES + 1);
+    big.set(jpeg);
+    // A stream carries no Content-Length, so only counting while reading can stop it.
+    const chunked = new ReadableStream({
+      start(controller) {
+        controller.enqueue(big.subarray(0, MAX_UPLOAD_BYTES));
+        controller.enqueue(big.subarray(MAX_UPLOAD_BYTES));
+        controller.close();
+      },
+    });
+
+    expect((await upload('<svg/>', { 'content-type': 'image/jpeg' })).status).toBe(415);
+    expect((await upload(chunked)).status).toBe(413);
+    expect((await upload(jpeg, { 'content-length': String(MAX_UPLOAD_BYTES + 1) })).status).toBe(413);
+    expect((await upload(big.subarray(0, MAX_UPLOAD_BYTES))).status).toBe(201);
   });
 });

@@ -18,3 +18,4 @@ scripts/*.sql
 Dockerfile
 docker-compose.yml
 .dockerignore
+data

@@ -11,6 +11,7 @@ La aplicación corre en dos contenedores: `app` (Next.js, con la API y el inicio
 | `POSTGRES_DB` | No | `miseenplace` | Nombre de la base de datos. |
 | `REGISTRATION_ENABLED` | No | `false` | Solo el valor `true` activa el registro. |
 | `APP_PORT` | No | `3000` | Puerto publicado en `127.0.0.1`. |
+| `UPLOAD_DIR` | — | `/data/uploads` | Carpeta de las fotos subidas. Compose ya la define sobre el volumen `uploads`; fuera de Docker, si no se define, es `data/uploads`. |
 | `DATABASE_URL` | — | — | Conexión a PostgreSQL. Con Docker Compose se construye sola; hace falta al ejecutar la app o los scripts fuera de Compose. |
 
 Guarda las variables en el panel de tu plataforma o en un fichero `.env` junto a `docker-compose.yml` (está ignorado por Git), con permisos `600`.
@@ -55,7 +56,20 @@ unset SUPABASE_DB_URL
 
 Cada persona entra con la misma contraseña que tenía; se vuelve a cifrar con argon2id en su primer inicio de sesión. El primer usuario importado queda como `owner`.
 
+## Fotos subidas
+
+Las fotos se guardan en disco, en el volumen `uploads` montado en `/data/uploads`; la base de datos solo tiene sus referencias. El contenedor corre como el usuario `node` (UID 1000): un volumen con nombre nuevo hereda los permisos de la imagen. Si montas en su lugar una carpeta del servidor, hazla propiedad de ese UID (`chown 1000:1000`).
+
+Pueden quedar fotos huérfanas (formulario abandonado a medias, hogar borrado, fallo al borrar un fichero). Este script elimina las que llevan más de 24 horas sin usarse; con `--dry-run` solo las cuenta:
+
+```sh
+docker compose exec app node scripts/cleanup-uploads.mjs --dry-run
+docker compose exec app node scripts/cleanup-uploads.mjs
+```
+
 ## Copias de seguridad
+
+Hay que copiar **las dos cosas**: la base de datos y las fotos. Primero la base:
 
 ```sh
 docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > miseenplace.dump
@@ -67,10 +81,23 @@ Ejemplo de cron diario a las 03:15, conservando 14 días (en crontab los `%` se 
 15 3 * * * cd /ruta/al/proyecto && umask 077 && docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > /ruta/backups/miseenplace-$(date +\%F).dump && find /ruta/backups -name 'miseenplace-*.dump' -mtime +14 -delete
 ```
 
+Después las fotos:
+
+```sh
+docker compose exec -T app tar -C /data/uploads -czf - . > miseenplace-fotos.tar.gz
+```
+
+Y su cron, a continuación del anterior:
+
+```cron
+30 3 * * * cd /ruta/al/proyecto && umask 077 && docker compose exec -T app tar -C /data/uploads -czf - . > /ruta/backups/miseenplace-fotos-$(date +\%F).tar.gz && find /ruta/backups -name 'miseenplace-fotos-*.tar.gz' -mtime +14 -delete
+```
+
 Copia los ficheros fuera del servidor. Para restaurar:
 
 ```sh
 docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < miseenplace.dump
+docker compose exec -T app tar -C /data/uploads -xzf - < miseenplace-fotos.tar.gz
 ```
 
 ## Proxy inverso y HTTPS
@@ -80,10 +107,13 @@ La aplicación necesita HTTPS: en producción la cookie de sesión es `Secure` y
 - reenvíe la cabecera `Host` original (si no, las escrituras se rechazan con 403);
 - envíe la IP real del cliente en `X-Forwarded-For`. El límite de intentos de inicio de sesión usa el **último** valor de esa cabecera, que es el que escribe el proxy; los anteriores los puede falsear el cliente. Con más de un proxy en cadena (por ejemplo un CDN delante), el límite se aplicaría a la IP del proxy intermedio.
 
+Las fotos se suben en peticiones de hasta 5 MB: el proxy no debe limitar por debajo (nginx corta en 1 MB si no se indica otra cosa).
+
 Caddy y Traefik lo hacen por defecto. En nginx:
 
 ```nginx
 location / {
+    client_max_body_size 6m;
     proxy_pass http://127.0.0.1:3000;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;

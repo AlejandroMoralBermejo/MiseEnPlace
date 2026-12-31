@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { STORE_COLORS } from '../../lib/stores';
 import { TASK_REPEATS } from '../../lib/tasks';
+import { IMAGE_MIMES } from '../../lib/uploads';
 import {
   type AnyPgColumn,
   boolean,
@@ -118,6 +119,26 @@ export const stores = pgTable(
   ]
 );
 
+/**
+ * One image on disk, named after `id`. Rows that reference it own it: they must delete it
+ * when they let go of it (see repos/uploads.ts and scripts/cleanup-uploads.mjs).
+ */
+export const uploads = pgTable(
+  'uploads',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    mime: text('mime', { enum: [...IMAGE_MIMES] }).notNull(),
+    size: integer('size').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamptz('created_at'),
+  },
+  (t) => [
+    index('uploads_tenant_id_idx').on(t.tenantId),
+    check('uploads_mime_check', sql`${t.mime} in (${sql.raw(IMAGE_MIMES.map((m) => `'${m}'`).join(', '))})`),
+  ]
+);
+
 export const shoppingList = pgTable(
   'shopping_list',
   {
@@ -131,9 +152,14 @@ export const shoppingList = pgTable(
     notes: text('notes').notNull().default(''),
     purchased: boolean('purchased').notNull().default(false),
     date: date('date', { mode: 'string' }),
+    photoId: uuid('photo_id').references(() => uploads.id, { onDelete: 'set null' }),
     createdAt: timestamptz('created_at'),
   },
-  (t) => [index('shopping_list_tenant_id_idx').on(t.tenantId)]
+  (t) => [
+    index('shopping_list_tenant_id_idx').on(t.tenantId),
+    // One item per upload: letting go of a photo deletes its file.
+    uniqueIndex('shopping_list_photo_id_idx').on(t.photoId),
+  ]
 );
 
 const userRef = (name: string) => uuid(name).references(() => users.id, { onDelete: 'set null' });

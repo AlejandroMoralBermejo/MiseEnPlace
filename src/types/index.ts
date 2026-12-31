@@ -41,10 +41,18 @@ export interface ShoppingItem {
   notes: string;
   purchased: boolean;
   date: string | null;
+  /** Upload id of its photo. */
+  photo_id: string | null;
   created_at: string;
 }
 
-export interface ShoppingFormData {
+/** A photo being edited in a form: the stored one, or a picked one still to be uploaded. */
+export interface PhotoDraft {
+  photo_id: string | null;
+  photo: Blob | null;
+}
+
+export interface ShoppingFormData extends PhotoDraft {
   ingredient_name: string;
   quantity: number;
   unit: string;

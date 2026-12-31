@@ -58,22 +58,26 @@ function assertSameOrigin(request: Request) {
   }
 }
 
-async function readText(request: Request): Promise<string> {
+/** Reads the body up to `maxBytes`, giving up as soon as it grows past it. */
+export async function readBytes(request: Request, maxBytes: number, tooLarge: string): Promise<Buffer> {
+  const rejected = () => new AppError(413, 'BODY_TOO_LARGE', tooLarge);
+  // A declared size over the limit is refused without reading; the count below is what enforces it.
+  if (Number(request.headers.get('content-length')) > maxBytes) throw rejected();
   const reader = request.body?.getReader();
-  if (!reader) return '';
+  if (!reader) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
-      throw new AppError(413, 'BODY_TOO_LARGE', 'La petición es demasiado grande');
+      throw rejected();
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 export function parse<S extends z.ZodType>(schema: S, data: unknown): z.output<S> {
@@ -86,7 +90,7 @@ export function parse<S extends z.ZodType>(schema: S, data: unknown): z.output<S
 }
 
 async function parseBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.output<S>> {
-  const text = await readText(request);
+  const text = (await readBytes(request, MAX_BODY_BYTES, 'La petición es demasiado grande')).toString('utf8');
   let data: unknown;
   try {
     data = JSON.parse(text);

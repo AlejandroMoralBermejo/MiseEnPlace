@@ -40,6 +40,7 @@ export const MinusIcon = () => <Icon path="M5 12h14" size={18} />;
 export const SearchIcon = () => <Icon path="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4" />;
 export const CheckIcon = () => <Icon path="M5 12l5 5 9-10" />;
 export const PencilIcon = () => <Icon path="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />;
+export const CameraIcon = ({ size = 22 }: IconProps) => <Icon path="M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8" size={size} />;
 export const TrashIcon = () => <Icon path="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />;
 export const CalendarIcon = ({ size = 22 }: IconProps) => <Icon path="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" size={size} />;
 export const BoxIcon = ({ size = 22 }: IconProps) => <Icon path="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8" size={size} />;

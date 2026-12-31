@@ -22,9 +22,10 @@ export const errorMessage = (error: unknown): string => (error instanceof Error 
 export type MealInput = Pick<Meal, 'name' | 'ingredients' | 'preparation' | 'date' | 'meal_type_id' | 'responsible_id'>;
 export type InventoryInput = Pick<InventoryItem, 'ingredient_name' | 'quantity' | 'unit'> &
   Partial<Pick<InventoryItem, 'min_quantity'>>;
-export type ShoppingInput = Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'date'>;
+export type ShoppingInput = Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'date'> &
+  Partial<Pick<ShoppingItem, 'photo_id'>>;
 export type ShoppingPatch = Partial<
-  Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'purchased'>
+  Pick<ShoppingItem, 'ingredient_name' | 'quantity' | 'unit' | 'store_id' | 'notes' | 'purchased' | 'photo_id'>
 >;
 
 export type StoreInput = Pick<Store, 'name' | 'color'>;
@@ -54,10 +55,13 @@ async function request<T>(
       method,
       credentials: 'same-origin',
       cache: 'no-store',
-      ...(body !== undefined && {
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
+      // An image goes as it is; everything else as JSON.
+      ...(body instanceof Blob
+        ? { headers: { 'Content-Type': body.type }, body }
+        : body !== undefined && {
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
     });
   } catch {
     throw new ApiError(0, NETWORK_ERROR);
@@ -87,6 +91,11 @@ export const api = {
     update: (full_name: string) => request<{ user: SessionUser }>('PATCH', '/api/account', { body: { full_name } }),
     changePassword: (current_password: string, new_password: string) =>
       request<void>('POST', '/api/account/password', { body: { current_password, new_password } }),
+  },
+  uploads: {
+    create: (image: Blob) => request<{ id: string }>('POST', '/api/uploads', { body: image }),
+    // Only for an upload that ended up attached to nothing.
+    discard: (id: string) => request<void>('DELETE', `/api/uploads/${encodeURIComponent(id)}`),
   },
   members: {
     list: () => request<Member[]>('GET', '/api/members'),

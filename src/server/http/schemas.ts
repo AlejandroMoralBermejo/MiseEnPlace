@@ -103,6 +103,8 @@ const shoppingFields = {
   unit,
   store_id: serialId.nullable(),
   notes: longText,
+  // Omitted keeps the stored photo; null removes it.
+  photo_id: z.guid().nullable().optional(),
 };
 
 export const shoppingCreateSchema = z.object({

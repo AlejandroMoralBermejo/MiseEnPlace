@@ -17,8 +17,11 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/public ./public
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/scripts ./scripts
-# Only the Next cache has to be writable.
+# The Next cache and the uploads directory are the only writable places.
 COPY --from=build --chown=node:node /app/.next ./.next
+# Uploaded photos. A new named volume mounted here inherits this ownership.
+ENV UPLOAD_DIR=/data/uploads
+RUN mkdir -p /data/uploads && chown node:node /data/uploads
 USER node
 EXPOSE 3000
 CMD ["sh", "-c", "node scripts/migrate.mjs && exec node_modules/.bin/next start -H 0.0.0.0 -p 3000"]

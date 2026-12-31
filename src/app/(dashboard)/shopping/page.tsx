@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { AddButton } from '@/components/AddButton';
 import { ConfirmDialog, LoadingScreen } from '@/components/Dialog';
 import { ErrorBanner } from '@/components/ErrorBanner';
+import { PhotoThumb } from '@/components/PhotoThumb';
 import { BoxIcon, CartIcon, CheckIcon, CloseIcon, TrashIcon } from '@/components/Icons';
 import { PageFooter, TopBar } from '@/components/Shell';
 import { ItemForm } from '@/components/shopping/ItemForm';
@@ -26,6 +27,7 @@ import { groupByStore, newShoppingRow, toggleSelection } from '@/lib/shopping';
 import { sortStores } from '@/lib/stores';
 import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { useNewShortcut } from '@/lib/useNewShortcut';
+import { usePhotoUpload } from '@/lib/usePhotoUpload';
 import { type ShoppingFormData, type ShoppingItem, type Store } from '@/types';
 
 const emptyForm = (ingredient_name = '', store_id: number | null = null): ShoppingFormData => ({
@@ -34,6 +36,8 @@ const emptyForm = (ingredient_name = '', store_id: number | null = null): Shoppi
   unit: 'unidades',
   store_id,
   notes: '',
+  photo_id: null,
+  photo: null,
 });
 
 const textButtonClass = 'min-h-11 flex-none rounded-xl px-2.5 text-[15px] font-bold text-primary hover:bg-tint';
@@ -52,6 +56,11 @@ export default function ShoppingPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState(emptyForm());
+  // What the save button says while saving.
+  const [saving, setSaving] = useState<string | null>(null);
+  const photoUpload = usePhotoUpload();
+  // Shown inside the item form, which covers the page banner.
+  const [formError, setFormError] = useState<string | null>(null);
   const [quickName, setQuickName] = useState('');
   const [quickSaving, setQuickSaving] = useState(false);
 
@@ -104,6 +113,7 @@ export default function ShoppingPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
 
     const fields = {
       ingredient_name: formData.ingredient_name,
@@ -113,18 +123,28 @@ export default function ShoppingPage() {
       store_id: formStoreId,
       notes: formData.notes,
     };
+    let photoId: string | null;
+    setSaving(formData.photo ? 'Subiendo foto…' : 'Guardando…');
+    setFormError(null);
     try {
+      photoId = await photoUpload.resolve(formData);
+      setSaving('Guardando…');
       if (editingItem) {
-        await api.shopping.update(editingItem.id, fields);
+        // Sent only when changed: an untouched photo may have been replaced by someone else.
+        const photo = photoId === editingItem.photo_id ? {} : { photo_id: photoId };
+        await api.shopping.update(editingItem.id, { ...fields, ...photo });
       } else {
-        await api.shopping.add([{ ...fields, date: formatDateKey(new Date()) }]);
+        await api.shopping.add([{ ...fields, photo_id: photoId, date: formatDateKey(new Date()) }]);
       }
     } catch (saveError) {
       // The form stays open on failure so nothing the user typed is lost.
-      setError(`No se pudo guardar el item: ${errorMessage(saveError)}`);
+      setFormError(`No se pudo guardar el item: ${errorMessage(saveError)}`);
+      setSaving(null);
       return;
     }
 
+    photoUpload.commit(photoId);
+    setSaving(null);
     setShowForm(false);
     setEditingItem(null);
     setFormData(emptyForm());
@@ -149,12 +169,15 @@ export default function ShoppingPage() {
 
   const handleEdit = (item: ShoppingItem) => {
     setEditingItem(item);
+    setFormError(null);
     setFormData({
       ingredient_name: item.ingredient_name,
       quantity: item.quantity,
       unit: item.unit,
       store_id: item.store_id,
       notes: item.notes || '',
+      photo_id: item.photo_id,
+      photo: null,
     });
     setShowForm(true);
   };
@@ -205,6 +228,9 @@ export default function ShoppingPage() {
   };
 
   const openAddForm = () => {
+    if (saving) return;
+    photoUpload.discard();
+    setFormError(null);
     setEditingItem(null);
     // What was already typed in the quick field moves into the full form.
     setFormData(emptyForm(cleanName(quickName), activeFilter));
@@ -215,6 +241,8 @@ export default function ShoppingPage() {
   useNewShortcut(openAddForm);
 
   const closeForm = () => {
+    if (saving) return;
+    photoUpload.discard();
     setShowForm(false);
     setEditingItem(null);
   };
@@ -289,6 +317,7 @@ export default function ShoppingPage() {
             <span className="min-w-0 truncate text-sm text-muted">{[amount, item.notes].filter(Boolean).join(' · ')}</span>
           </span>
         </button>
+        {item.photo_id && <PhotoThumb id={item.photo_id} name={item.ingredient_name} />}
         <button
           type="button"
           onClick={() => setDeleteConfirm({ show: true, id: item.id, name: item.ingredient_name })}
@@ -455,7 +484,10 @@ export default function ShoppingPage() {
           submitLabel={editingItem ? 'Guardar cambios' : 'Añadir'}
           data={{ ...formData, store_id: formStoreId }}
           stores={stores}
+          saving={saving}
+          error={formError}
           onChange={setFormData}
+          onPhotoChange={(photo) => setFormData((current) => ({ ...current, ...photo }))}
           onNewStore={() => setStoreForm({ store: null })}
           onSubmit={handleSubmit}
           onClose={closeForm}
